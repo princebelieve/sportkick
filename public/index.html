@@ -1,0 +1,288 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SpotKick Wallet</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; color: #f4f6ee; background: #0b151d; font: 1rem system-ui, sans-serif; }
+    main { width: min(100% - 2rem, 42rem); margin: 2rem auto; }
+    h1 { font-size: clamp(2rem, 8vw, 4rem); margin: 0; }
+    header, nav, .actions { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+    section { background: #14252d; border: 1px solid #31494c; padding: 1rem; margin-top: 1rem; border-radius: .75rem; }
+    label { display: grid; gap: .4rem; margin-bottom: .75rem; }
+    button, input { min-height: 44px; border-radius: .45rem; padding: .6rem .8rem; font: inherit; }
+    input { min-width: 0; background: #0b151d; color: inherit; border: 1px solid #50646b; }
+    button { background: #cefa44; color: #111b16; border: 0; font-weight: 700; cursor: pointer; }
+    button.secondary { background: #263c42; color: #fff; }
+    button:disabled { opacity: .6; cursor: wait; }
+    #goal { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; padding: .5rem; border: .2rem solid #f4f6ee; background: #0e3529; margin-top: 1rem; }
+    select { font: inherit; padding: .5rem; }
+    #balance { font-size: 2.5rem; margin: .5rem 0 1rem; }
+    #status { min-height: 1.5rem; }
+    ol { padding: 0; list-style: none; }
+    li { border-top: 1px solid #345057; padding: .8rem 0; }
+    li small { display: block; margin: .25rem 0; overflow-wrap: anywhere; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+<main>
+  <header><h1>SPOTKICK</h1><button id="logout" class="secondary" hidden>Sign out</button></header>
+  <p id="status" role="status" aria-live="polite"></p>
+  <section id="account">
+    <h2>Open your wallet</h2>
+    <form id="auth">
+      <label>Email <input name="email" type="email" required autocomplete="email"></label>
+      <label>Password <input name="password" type="password" minlength="12" maxlength="128" required></label>
+      <div class="actions"><button value="login">Sign in</button><button value="register" class="secondary">Create account</button></div>
+    </form>
+  </section>
+  <div id="wallet" hidden>
+    <section id="arena">
+      <h2>Penalty shootout</h2>
+      <form id="challenge">
+        <label>Stake per player <select name="stake"><option value="0">Free practice</option><option value="10000">₦100</option><option value="50000">₦500</option><option value="100000">₦1,000</option></select></label>
+        <button>Create challenge</button>
+      </form>
+      <p id="match-info" aria-live="polite"></p>
+      <div id="match-actions" class="actions"></div>
+      <div id="goal" hidden></div>
+    </section>
+    <section>
+      <h2>Available balance</h2>
+      <p id="mode"></p><p id="balance"></p>
+      <nav aria-label="Wallet actions">
+        <button data-panel="deposit">Deposit</button>
+        <button data-panel="withdrawal" class="secondary">Withdraw</button>
+        <button data-panel="history" class="secondary">Transactions</button>
+      </nav>
+    </section>
+    <section id="deposit" hidden>
+      <h2>Deposit with Paystack</h2>
+      <form id="topup">
+        <label>Amount in naira <input name="amount" type="number" min="100" max="100000" step=".01" required></label>
+        <button>Continue to Paystack</button>
+      </form>
+    </section>
+    <section id="withdrawal" hidden>
+      <h2>Withdraw to bank</h2>
+      <form id="transfer">
+        <label>Amount in naira <input name="amount" type="number" min="100" max="100000" step=".01" required></label>
+        <label>Account holder <input name="name" maxlength="100" required></label>
+        <label>Bank code <input name="bankCode" inputmode="numeric" pattern="[0-9]{3,8}" required></label>
+        <label>Account number <input name="accountNumber" inputmode="numeric" pattern="[0-9]{10}" required></label>
+        <button>Request withdrawal</button>
+      </form>
+    </section>
+    <section id="history" hidden><h2>Transactions</h2><ol id="transactions"></ol></section>
+    <section>
+      <h2>24-hour board pass</h2>
+      <p id="pass"></p>
+      <button id="buy">Buy a pass with Paystack</button>
+    </section>
+  </div>
+</main>
+<script type="module">
+  const el = id => document.getElementById(id);
+  const naira = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' });
+  const money = value => naira.format(value / 100);
+  let token = sessionStorage.getItem('spotkick-session') || '';
+  let requestId = crypto.randomUUID();
+  let data;
+  let matchId = new URL(location.href).searchParams.get('match');
+  let room;
+  let requestGeneration = 0;
+  let busy = false;
+  function show(message) { el('status').textContent = message; }
+  async function api(path, body) {
+    const response = await fetch('/api/' + path, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const value = await response.json();
+    if (!response.ok) throw new Error(value.error || 'Request failed.');
+    return value;
+  }
+  async function perform(operation) {
+    if (busy) return;
+    busy = true;
+    try { await operation(); } catch (err) { show(err.message); } finally { busy = false; }
+  }
+  function panel(id) {
+    for (const name of ['deposit','withdrawal','history']) el(name).hidden = name !== id;
+  }
+  async function renderWallet() {
+    data = await api('wallet');
+    el('wallet').hidden = false;
+    el('account').hidden = true;
+    el('logout').hidden = false;
+    if (matchId && !room) await refreshMatch();
+    el('mode').textContent = data.mode === 'test' ? 'Paystack test mode' : '';
+    el('balance').textContent = money(data.available);
+    el('pass').textContent = data.passUntil && Date.parse(data.passUntil) > Date.now()
+      ? 'Active until ' + new Date(data.passUntil).toLocaleString()
+      : 'Start a 24-hour pass for ' + money(data.passPrice) + '. One-time payment.';
+    el('transactions').replaceChildren(...data.history.map(item => {
+      const row = document.createElement('li');
+      const ref = document.createElement('small');
+      row.textContent = item.kind + ' · ' + money(item.amount) + ' · ' + item.status;
+      ref.textContent = item.reference;
+      row.append(ref);
+      if (item.status === 'pending') {
+        const check = document.createElement('button');
+        check.textContent = 'Check status';
+        check.className = 'secondary';
+        check.onclick = () => perform(async () => {
+          const result = await api('refresh', { reference: item.reference });
+          await renderWallet();
+          show('Transaction status: ' + result.status);
+        });
+        row.append(check);
+      }
+      return row;
+    }));
+  }
+  function renderMatch() {
+    el('challenge').hidden = Boolean(matchId);
+    if (!room) return;
+    const info = el('match-info');
+    const actions = el('match-actions');
+    const goal = el('goal');
+    actions.replaceChildren();
+    goal.replaceChildren();
+    goal.hidden = true;
+    const stake = room.stake ? money(room.stake) + ' each · ' + money(room.stake * 2) + ' pot' : 'Free practice';
+    function action(title, handler, container = actions) {
+      const button = document.createElement('button');
+      button.textContent = title;
+      button.onclick = () => perform(handler);
+      container.append(button);
+    }
+    if (!room.side) {
+      info.textContent = stake;
+      if (room.status === 'waiting') action('Accept challenge', () => changeMatch('join', { stake: room.stake }));
+      else info.textContent += ' · Challenge unavailable';
+    } else if (room.status === 'waiting') {
+      info.textContent = stake + ' · Waiting for your friend';
+      action('Copy invite', async () => {
+        await navigator.clipboard.writeText(location.href);
+        show('Invite copied.');
+      });
+      action('Cancel challenge', () => changeMatch('cancel'));
+    } else if (room.status === 'cancelled') {
+      info.textContent = 'Challenge cancelled';
+    } else {
+      const tally = side => room.kicks.filter(kick => kick.shooter === side && kick.goal).length;
+      const score = tally(room.side) + '–' + tally(room.side === 'home' ? 'away' : 'home');
+      if (room.status === 'finished') {
+        const result = room.winner === 'draw' ? 'Draw' : room.winner === room.side ? 'You win' : 'Your friend wins';
+        const walletResult = room.stake && room.winner === 'draw' ? ' · Stake returned to your wallet'
+          : room.stake && room.winner === room.side ? ' · ' + money(room.stake * 2) + ' added to your wallet' : '';
+        info.textContent = score + ' · ' + result + walletResult;
+      } else {
+        const shooter = room.kicks.length % 2 ? 'away' : 'home';
+        const role = room.side === shooter ? 'Pick your shot' : 'Pick your dive';
+        info.textContent = score + ' · Kick ' + (room.kicks.length + 1) + ' of 10 · ' +
+          (room.ownPick === null ? role : 'Waiting for your friend');
+        goal.hidden = false;
+        ['Top left','Top centre','Top right','Low left','Low centre','Low right'].forEach((label, spot) => {
+          action(label, () => changeMatch('pick', { spot, kick: room.kicks.length }), goal);
+          goal.lastElementChild.disabled = room.ownPick !== null;
+        });
+      }
+    }
+    if (['cancelled','finished'].includes(room.status) || (!room.side && room.status !== 'waiting')) {
+      action('New challenge', async () => { location.assign('/'); });
+    }
+  }
+  async function refreshMatch() {
+    const generation = ++requestGeneration;
+    const next = await api('match/view', { id: matchId });
+    if (generation !== requestGeneration) return;
+    const changed = JSON.stringify(next) !== JSON.stringify(room);
+    if (!changed) return;
+    const previous = room?.status;
+    room = next;
+    renderMatch();
+    if (previous && previous !== room.status) await renderWallet();
+  }
+  async function changeMatch(action, values = {}) {
+    ++requestGeneration;
+    room = await api('match/' + action, { id: matchId, ...values });
+    renderMatch();
+    if (action !== 'pick' || room.status === 'finished') await renderWallet();
+  }
+  el('challenge').onsubmit = event => {
+    event.preventDefault();
+    const stake = Number(new FormData(event.target).get('stake'));
+    perform(async () => {
+      const id = crypto.randomUUID();
+      room = await api('match/create', { id, stake });
+      matchId = id;
+      const url = new URL(location.href);
+      url.searchParams.set('match', id);
+      history.replaceState(null, '', url);
+      renderMatch();
+      await renderWallet();
+    });
+  };
+  setInterval(() => {
+    if (!busy && token && matchId && !['cancelled','finished'].includes(room?.status)) {
+      perform(refreshMatch);
+    }
+  }, 1250);
+
+  async function checkout(body) {
+    const { url } = await api('checkout', body);
+    location.assign(url);
+  }
+  el('auth').onsubmit = event => {
+    event.preventDefault();
+    perform(async () => {
+      const form = Object.fromEntries(new FormData(event.currentTarget ?? el('auth')));
+      ({ token } = await api(event.submitter.value, form));
+      sessionStorage.setItem('spotkick-session', token);
+      el('auth').reset();
+      await renderWallet();
+    });
+  };
+  el('logout').onclick = () => {
+    sessionStorage.removeItem('spotkick-session');
+    location.assign('/');
+  };
+  document.querySelectorAll('[data-panel]').forEach(button => button.onclick = () => panel(button.dataset.panel));
+  el('topup').onsubmit = event => {
+    event.preventDefault();
+    const amount = Math.round(Number(new FormData(event.target).get('amount')) * 100);
+    perform(() => checkout({ amount, kind: 'deposit' }));
+  };
+  el('transfer').onsubmit = event => {
+    event.preventDefault();
+    const form = Object.fromEntries(new FormData(event.target));
+    perform(async () => {
+      await api('withdraw', { ...form, amount: Math.round(Number(form.amount) * 100), requestId });
+      requestId = crypto.randomUUID();
+      event.target.reset();
+      panel('history');
+      await renderWallet();
+      show('Withdrawal submitted. Track it in Transactions.');
+    });
+  };
+  el('buy').onclick = () => perform(() => checkout({ kind: 'pass' }));
+  if (token) perform(async () => {
+    await renderWallet();
+    const url = new URL(location.href);
+    const reference = url.searchParams.get('reference');
+    if (reference) {
+      const result = await api('refresh', { reference });
+      await renderWallet();
+      panel('history');
+      show('Checkout status: ' + result.status);
+      history.replaceState(null, '', url.pathname);
+    }
+  });
+</script>
+</body>
+</html>
