@@ -2,21 +2,23 @@
 import { createHash, randomBytes, randomUUID, scrypt as deriveKey, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { readFile } from 'node:fs/promises';
-import pg from 'pg';
+import { MongoClient } from 'mongodb';
 import { createPaystack } from './payments/paystack.mjs';
 import { matchService } from './matches.mjs';
 import { passExpiresAt } from './payments/rules.mjs';
 
-const { DATABASE_URL, PAYSTACK_SECRET_KEY, PAYSTACK_WEBHOOK_SECRET, PUBLIC_ORIGIN = process.env.RENDER_EXTERNAL_URL ?? 'http://localhost:3000', PORT = 3000 } = process.env;
+const { MONGODB_URI, PAYSTACK_SECRET_KEY, PAYSTACK_WEBHOOK_SECRET, PUBLIC_ORIGIN = process.env.RENDER_EXTERNAL_URL ?? 'http://localhost:3000', PORT = 3000 } = process.env;
+const operatorKey = process.env.PAYOUT_REVIEW_KEY;
+const bankField = mode => mode === 'live' ? 'liveBankDestination' : 'testBankDestination';
 const passPrice = Number(process.env.PASS_PRICE_KOBO ?? 10000);
-const pool = new pg.Pool({ connectionString: DATABASE_URL });
+
 const mode = PAYSTACK_SECRET_KEY?.startsWith('sk_live_') ? 'live' : 'test';
-const paystack = createPaystack({ secretKey: PAYSTACK_SECRET_KEY, signingSecret: PAYSTACK_WEBHOOK_SECRET });
+const paystack = PAYSTACK_SECRET_KEY && createPaystack({ secretKey: PAYSTACK_SECRET_KEY, signingSecret: PAYSTACK_WEBHOOK_SECRET || undefined });
 const passColumn = mode === 'live' ? 'live_pass_until' : 'pass_until';
 const scrypt = promisify(deriveKey);
 const day = 86400000;
-if (!DATABASE_URL || !Number.isSafeInteger(passPrice) || passPrice < 10000 || passPrice > 10000000) {
-  throw new Error('Configure DATABASE_URL and a valid price in kobo.');
+if (!Number.isSafeInteger(passPrice) || passPrice < 10000 || passPrice > 10000000) {
+  throw new Error('Configure a valid pass price in kobo.');
 }
 
 class HttpError extends Error {
@@ -26,18 +28,21 @@ class HttpError extends Error {
   }
 }
 
-async function transaction(fn) {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const result = await fn(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (err) {
-    await client.query('ROLLBACK');
-    throw err;
-  } finally {
-    client.release();
+const client = MONGODB_URI && new MongoClient(MONGODB_URI);
+const database = client && client.db('spotkick');
+const store = { collection: name => database.collection(name), options: {} };
+
+function transaction(fn) {
+  return client.withSession(session => session.withTransaction(() => fn({
+    collection: store.collection,
+    options: { session },
+  })));
+}
+
+// Serialize all ledger mutations for a player, including balance checks.
+async function lockPlayers(db, ids) {
+  for (const id of [...new Set(ids)].sort()) {
+    await db.collection('players').updateOne({ _id: id }, { $inc: { ledgerVersion: 1 } }, db.options);
   }
 }
 
@@ -86,36 +91,31 @@ function parse(raw) {
 async function getPlayer(req) {
   const token = req.headers.authorization?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
   if (!token) throw new HttpError(401, 'Sign in to open your wallet.');
-  const { rows: [player] } = await pool.query(
-    'SELECT players.* FROM sessions JOIN players ON players.id=player_id WHERE token_hash=$1 AND expires_at > now()',
-    [hash(token)]
-  );
+  const session = await database.collection('sessions').findOne({ _id: hash(token), expires_at: { $gt: new Date() } });
+  const player = session && await database.collection('players').findOne({ _id: session.player_id });
   if (!player) throw new HttpError(401, 'Sign in again.');
-  return player;
+  return { ...player, id: player._id };
 }
 
 async function balance(db, playerId) {
-  const { rows: [row] } = await db.query(
-    'SELECT COALESCE(sum(delta), 0) AS balance FROM wallet_entries WHERE player_id=$1 AND mode=$2',
-    [playerId, mode]
-  );
-  return Number(row.balance);
+  const [row] = await db.collection('wallet_entries').aggregate([
+    { $match: { player_id: playerId, mode } },
+    { $group: { _id: null, balance: { $sum: '$delta' } } },
+  ], db.options).toArray();
+  return row?.balance ?? 0;
 }
 
 async function record(db, reference, playerId, kind, delta) {
-  await db.query(
-    'INSERT INTO wallet_entries (id,player_id,kind,delta,mode) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (id) DO NOTHING',
-    [reference, playerId, kind, delta, mode]
-  );
+  await db.collection('wallet_entries').updateOne({ _id: reference }, {
+    $setOnInsert: { player_id: playerId, kind, delta, mode, created_at: new Date() },
+  }, { ...db.options, upsert: true });
 }
 
 async function orderByReference(reference, playerId) {
   if (typeof reference !== 'string') return null;
-  const { rows: [row] } = await pool.query(
-    'SELECT * FROM payments WHERE reference=$1 AND mode=$2 AND ($3::uuid IS NULL OR player_id=$3)',
-    [reference, mode, playerId ?? null]
-  );
-  return row;
+  const query = { reference, mode };
+  if (playerId) query.player_id = playerId;
+  return database.collection('payments').findOne(query);
 }
 
 async function reconcileCharge(order) {
@@ -123,18 +123,20 @@ async function reconcileCharge(order) {
   const payment = await paystack.verify(order);
   if (!payment) return 'pending';
   await transaction(async db => {
-    await db.query('SELECT id FROM players WHERE id=$1 FOR UPDATE', [order.player_id]);
-    const result = await db.query(
-      "UPDATE payments SET status='confirmed' WHERE reference=$1 AND status='pending' RETURNING reference",
-      [order.reference]
+    await lockPlayers(db, [order.player_id]);
+    const result = await db.collection('payments').updateOne(
+      { reference: order.reference, status: 'pending' },
+      { $set: { status: 'confirmed' } },
+      db.options
     );
-    if (!result.rowCount) return;
+    if (!result.modifiedCount) return;
     if (order.kind === 'deposit') {
       await record(db, order.reference, order.player_id, 'deposit', order.amount);
     } else {
-      await db.query(
-        'UPDATE players SET ' + passColumn + '=GREATEST(' + passColumn + ',$2::timestamptz) WHERE id=$1',
-        [order.player_id, passExpiresAt(payment.paid_at)]
+      await db.collection('players').updateOne(
+        { _id: order.player_id },
+        { $max: { [passColumn]: new Date(passExpiresAt(payment.paid_at)) } },
+        db.options
       );
     }
   });
@@ -148,15 +150,19 @@ async function reconcileTransfer(order, event) {
     throw new Error('Paystack transfer did not match the stored withdrawal.');
   }
   return transaction(async db => {
-    await db.query('SELECT id FROM players WHERE id=$1 FOR UPDATE', [order.player_id]);
-    const { rows: [current] } = await db.query('SELECT status FROM payments WHERE reference=$1 FOR UPDATE', [order.reference]);
+    await lockPlayers(db, [order.player_id]);
+    const current = await db.collection('payments').findOne({ reference: order.reference }, db.options);
     const old = current.status;
     let next = old;
     if (data.status === 'reversed' && old !== 'reversed') next = 'reversed';
-    if (data.status === 'failed' && old === 'pending') next = 'failed';
+    if (['failed', 'rejected', 'blocked', 'abandoned'].includes(data.status) && old === 'pending') next = 'failed';
     if (data.status === 'success' && old === 'pending') next = 'confirmed';
+    await db.collection('payments').updateOne(
+      { reference: order.reference },
+      { $set: { status: next, providerStatus: data.status } },
+      db.options
+    );
     if (next !== old) {
-      await db.query('UPDATE payments SET status=$2 WHERE reference=$1', [order.reference, next]);
       if (next === 'reversed' || next === 'failed') {
         await record(db, 'release-' + order.reference, order.player_id, 'withdrawal_release', order.amount);
       }
@@ -171,7 +177,37 @@ function amountInKobo(value) {
   }
   return value;
 }
-const match = matchService({ transaction, record, balance, mode, passColumn, HttpError });
+const match = matchService({ store, transaction, record, balance, lockPlayers, mode, passColumn, HttpError });
+
+function requireOperator(req) {
+  const token = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
+  if (!operatorKey || operatorKey.length < 32 || !token ||
+      !timingSafeEqual(Buffer.from(hash(token), 'hex'), Buffer.from(hash(operatorKey), 'hex'))) {
+    throw new HttpError(401, 'Withdrawal review access is required.');
+  }
+}
+
+function bankDetails(body) {
+  const { accountNumber, bankCode } = body;
+  if (typeof accountNumber !== 'string' || !/^\d{10}$/.test(accountNumber) ||
+      typeof bankCode !== 'string' || !/^\d{3,8}$/.test(bankCode)) {
+    throw new HttpError(400, 'Enter a Nigerian bank code and a 10-digit account number.');
+  }
+  return { accountNumber, bankCode };
+}
+
+async function resolveBank(details) {
+  const result = await paystack.resolveAccount(details);
+  if (typeof result?.account_name !== 'string' || !result.account_name.trim() ||
+      result.account_number !== details.accountNumber) {
+    throw new HttpError(422, 'Paystack could not confirm this bank account.');
+  }
+  return result.account_name;
+}
+
+function publicBank(destination) {
+  return destination ? { name: destination.name, lastFour: destination.lastFour, bankCode: destination.bankCode } : null;
+}
 
 async function route(req, res) {
   const path = new URL(req.url, PUBLIC_ORIGIN).pathname;
@@ -182,11 +218,55 @@ async function route(req, res) {
     res.setHeader('Vary', 'Origin');
   }
   if (req.method === 'OPTIONS') { res.writeHead(204).end(); return; }
-  if (req.method === 'GET' && path === '/health') { writeJson(res, 200, { ok: true }); return; }
-  if (req.method === 'GET' && path === '/') {
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    res.end(await readFile(new URL('./public/index.html', import.meta.url)));
+  if (req.method === 'GET' && path === '/health') {
+    if (client && paystack) await readyDatabase();
+    writeJson(res, 200, { ok: true });
     return;
+  }
+  const asset = req.method === 'GET' && {
+    '/': ['index.html', 'text/html'],
+    '/operations/withdrawals': ['withdrawal-review.html', 'text/html'],
+    '/sw.js': ['sw.js', 'text/javascript'],
+    '/practice.mjs': ['practice.mjs', 'text/javascript'],
+  }[path];
+  if (Array.isArray(asset)) {
+    const file = await readFile(new URL('./public/' + asset[0], import.meta.url));
+    res.writeHead(200, { 'Content-Type': asset[1] + '; charset=utf-8', 'Cache-Control': 'no-cache' });
+    res.end(file);
+    return;
+  }
+  if (!path.startsWith('/api/')) throw new HttpError(404, 'Page not found.');
+  if (!client || !paystack) throw new HttpError(503, 'Online play and payments aren’t configured. Offline practice is available.');
+  await readyDatabase();
+  if (req.method === 'POST' && path === '/api/paystack/transfer-approval') {
+    const body = parse(await readBody(req));
+    const order = await orderByReference(body.reference);
+    const valid = order?.kind === 'withdrawal' && order.status === 'pending' &&
+      Date.now() - order.created_at.getTime() < 45 * 60 * 1000 &&
+      body.amount === order.amount && body.recipient === order.recipient &&
+      body.currency === 'NGN' && body.source === 'balance';
+    writeJson(res, valid ? 200 : 400, { approved: Boolean(valid) });
+    return;
+  }
+  if (path === '/api/operations/withdrawals') {
+    requireOperator(req);
+    if (req.method === 'GET') {
+      const withdrawals = await database.collection('payments').find(
+        { kind: 'withdrawal', status: 'pending', mode },
+        { projection: { _id: 0, reference: 1, amount: 1, status: 1, created_at: 1, providerStatus: 1, lastFour: 1 } }
+      ).sort({ created_at: 1 }).limit(100).toArray();
+      writeJson(res, 200, { withdrawals });
+      return;
+    }
+    if (req.method === 'POST') {
+      const body = parse(await readBody(req));
+      const order = await orderByReference(body.reference);
+      if (order?.kind !== 'withdrawal') throw new HttpError(404, 'Withdrawal not found.');
+      const status = await reconcileTransfer(order);
+      writeJson(res, 200, { reference: order.reference, status });
+      return;
+    }
+    throw new HttpError(405, 'Use GET to list or POST to reconcile.');
   }
   if (req.method === 'POST' && path === '/api/paystack/webhook') {
     const raw = await readBody(req);
@@ -207,20 +287,21 @@ async function route(req, res) {
     if (path === '/api/register') {
       playerId = randomUUID();
       const password = (await passwordHash(body.password)).toString('hex');
-      const created = await pool.query(
-        'INSERT INTO players (id,email,password) VALUES ($1,$2,$3) ON CONFLICT (email) DO NOTHING RETURNING id',
-        [playerId, email, password]
-      );
-      if (!created.rowCount) throw new HttpError(409, 'Account already exists. Sign in.');
+      try {
+        await database.collection('players').insertOne({ _id: playerId, email, password });
+      } catch (error) {
+        if (error.code === 11000) throw new HttpError(409, 'Account already exists. Sign in.');
+        throw error;
+      }
     } else {
-      const { rows: [player] } = await pool.query('SELECT id,password FROM players WHERE email=$1', [email]);
+      const player = await database.collection('players').findOne({ email });
       const stored = player ? Buffer.from(player.password, 'hex') : null;
       const candidate = await passwordHash(body.password, stored?.subarray(0,16).toString('hex'));
       if (!stored || !timingSafeEqual(stored, candidate)) throw new HttpError(401, 'Email or password is incorrect.');
-      playerId = player.id;
+      playerId = player._id;
     }
     const token = randomBytes(32).toString('hex');
-    await pool.query('INSERT INTO sessions VALUES ($1,$2,$3)', [hash(token), playerId, new Date(Date.now() + 7 * day)]);
+    await database.collection('sessions').insertOne({ _id: hash(token), player_id: playerId, expires_at: new Date(Date.now() + 7 * day) });
     writeJson(res, 200, { token });
     return;
   }
@@ -230,24 +311,48 @@ async function route(req, res) {
     writeJson(res, 200, await match(matchRoute[1], player, body));
     return;
   }
+  if (req.method === 'POST' && path === '/api/bank/resolve') {
+    const details = bankDetails(body);
+    writeJson(res, 200, { name: await resolveBank(details), lastFour: details.accountNumber.slice(-4) });
+    return;
+  }
+  if (req.method === 'POST' && path === '/api/bank/save') {
+    const details = bankDetails(body);
+    const name = await resolveBank(details);
+    if (body.confirmedName !== name) throw new HttpError(409, 'Confirm the account name before saving.');
+    const { recipient_code: recipient } = await paystack.registerRecipient({ ...details, name });
+    if (!recipient) throw new Error('Missing Paystack recipient.');
+    const destination = { recipient, name, lastFour: details.accountNumber.slice(-4), bankCode: details.bankCode };
+    await database.collection('players').updateOne({ _id: player.id }, { $set: { [bankField(mode)]: destination } });
+    writeJson(res, 200, { bank: publicBank(destination) });
+    return;
+  }
   if (req.method === 'GET' && path === '/api/wallet') {
-    const { rows: history } = await pool.query(
-      `SELECT reference, kind, amount, status, created_at FROM payments WHERE player_id=$1 AND mode=$2
-       UNION ALL SELECT id, kind, delta, 'confirmed', created_at FROM wallet_entries
-       WHERE player_id=$1 AND mode=$2 AND kind IN ('match_stake','stake_return','match_win')
-       ORDER BY created_at DESC LIMIT 50`,
-      [player.id, mode]
-    );
-    writeJson(res, 200, { mode, available: await balance(pool, player.id), passPrice, passUntil: player[passColumn], history });
+    const filter = { player_id: player.id, mode };
+    const [payments, movements] = await Promise.all([
+      database.collection('payments').find(filter, {
+        projection: { _id: 0, reference: 1, kind: 1, amount: 1, status: 1, created_at: 1, providerStatus: 1 },
+      }).sort({ created_at: -1 }).limit(50).toArray(),
+      database.collection('wallet_entries').find({
+        ...filter, kind: { $in: ['match_stake', 'stake_return', 'match_win'] },
+      }).sort({ created_at: -1 }).limit(50).toArray(),
+    ]);
+    const history = [...payments, ...movements.map(entry => ({
+      reference: entry._id, kind: entry.kind, amount: entry.delta,
+      status: 'confirmed', created_at: entry.created_at,
+    }))].sort((a, b) => b.created_at - a.created_at).slice(0, 50);
+    writeJson(res, 200, { mode, available: await balance(store, player.id), passPrice, passUntil: player[passColumn], bank: publicBank(player[bankField(mode)]), history });
     return;
   }
   if (req.method === 'POST' && path === '/api/checkout') {
     if (!['deposit','pass'].includes(body.kind)) throw new HttpError(400, 'Invalid checkout type.');
+    if (body.kind === 'pass' && player[passColumn] > new Date()) {
+      throw new HttpError(409, 'Your 24-hour board pass is already active.');
+    }
     const order = { reference: body.kind + '-' + randomUUID(), amount: body.kind === 'pass' ? passPrice : amountInKobo(body.amount) };
-    await pool.query(
-      'INSERT INTO payments (reference,player_id,kind,amount,mode) VALUES ($1,$2,$3,$4,$5)',
-      [order.reference, player.id, body.kind, order.amount, mode]
-    );
+    await database.collection('payments').insertOne({
+      ...order, player_id: player.id, kind: body.kind, mode, status: 'pending', created_at: new Date(),
+    });
     const checkout = await paystack.initialize(order, player.email, new URL('/', PUBLIC_ORIGIN).href);
     writeJson(res, 200, { url: checkout.authorization_url });
     return;
@@ -261,33 +366,35 @@ async function route(req, res) {
   }
   if (req.method === 'POST' && path === '/api/withdraw') {
     const amount = amountInKobo(body.amount);
-    if ((await balance(pool, player.id)) < amount) throw new HttpError(409, 'Your available balance is too low.');
-    if (typeof body.name !== 'string' || body.name.trim().length < 2 || body.name.length > 100 ||
-        typeof body.bankCode !== 'string' || !/^\d{3,8}$/.test(body.bankCode) ||
-        typeof body.accountNumber !== 'string' || !/^\d{10}$/.test(body.accountNumber) ||
-        typeof body.requestId !== 'string' || !/^[0-9a-f-]{36}$/.test(body.requestId)) {
-      throw new HttpError(400, 'Enter a Nigerian bank code and a 10-digit bank account.');
+    if ((await balance(store, player.id)) < amount) throw new HttpError(409, 'Your available balance is too low.');
+    if (typeof body.requestId !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(body.requestId)) {
+      throw new HttpError(400, 'Invalid withdrawal request.');
     }
     const reference = 'withdraw-' + player.id + '-' + body.requestId;
-    const destination = await paystack.registerRecipient(body);
-    const recipient = destination.recipient_code;
-    if (!recipient) throw new Error('Missing transfer recipient.');
+    const destination = player[bankField(mode)];
+    if (!destination) throw new HttpError(409, 'Confirm and save a bank account first.');
+    const { recipient, lastFour } = destination;
     const inserted = await transaction(async db => {
-      await db.query('SELECT id FROM players WHERE id=$1 FOR UPDATE', [player.id]);
-      const existing = await db.query('SELECT reference FROM payments WHERE reference=$1', [reference]);
-      if (existing.rowCount) return false;
+      await lockPlayers(db, [player.id]);
+      const existing = await db.collection('payments').findOne({ reference }, db.options);
+      if (existing) return false;
       if (await balance(db, player.id) < amount) throw new HttpError(409, 'Your available balance is too low.');
-      await db.query(
-        "INSERT INTO payments (reference,player_id,kind,amount,mode,recipient) VALUES ($1,$2,'withdrawal',$3,$4,$5)",
-        [reference, player.id, amount, mode, recipient]
-      );
+      await db.collection('payments').insertOne({
+        reference, player_id: player.id, kind: 'withdrawal', amount, mode, recipient, lastFour,
+        status: 'pending', created_at: new Date(),
+      }, db.options);
       await record(db, reference, player.id, 'withdrawal', -amount);
       return true;
     });
     if (inserted) {
       try {
         const sent = await paystack.transfer({ reference, amount, recipient });
-        if (sent.status === 'success') await reconcileTransfer(await orderByReference(reference));
+        const order = await orderByReference(reference);
+        if (sent.status === 'success') await reconcileTransfer(order);
+        else await database.collection('payments').updateOne(
+          { reference, status: 'pending', providerStatus: { $exists: false } },
+          { $set: { providerStatus: sent.status } }
+        );
       } catch {
         console.warn('Withdrawal awaiting Paystack reconciliation', reference);
       }
@@ -298,7 +405,28 @@ async function route(req, res) {
   throw new HttpError(404, 'Page not found.');
 }
 
-await pool.query(await readFile(new URL('./schema.sql', import.meta.url), 'utf8'));
+let databaseReady;
+function readyDatabase() {
+  databaseReady ??= initializeDatabase().catch(error => {
+    databaseReady = undefined;
+    throw error;
+  });
+  return databaseReady;
+}
+
+async function initializeDatabase() {
+  await client.connect();
+  await Promise.all([
+  database.collection('players').createIndex({ email: 1 }, { unique: true }),
+  database.collection('sessions').createIndex({ expires_at: 1 }, { expireAfterSeconds: 0 }),
+  database.collection('payments').createIndex({ reference: 1 }, { unique: true }),
+  database.collection('payments').createIndex({ player_id: 1, mode: 1, created_at: -1 }),
+  database.collection('wallet_entries').createIndex({ player_id: 1, mode: 1, created_at: -1 }),
+  database.createCollection('matches').catch(error => {
+    if (error.code !== 48) throw error;
+  }),
+  ]);
+}
 const app = express();
 app.disable('x-powered-by');
 app.use((req, res, next) => route(req, res).catch(next));
@@ -308,4 +436,3 @@ app.use((err, req, res, next) => {
   writeJson(res, err.status ?? 502, { error: err.status ? err.message : 'Could not complete the request. Check your history before retrying.' });
 });
 app.listen(Number(PORT), '0.0.0.0');
-

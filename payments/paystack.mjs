@@ -44,6 +44,10 @@ export function createPaystack({ secretKey, signingSecret = secretKey, fetch: re
       }
       return transaction.status === 'success' ? transaction : null;
     },
+    resolveAccount({ accountNumber, bankCode }) {
+      const query = new URLSearchParams({ account_number: accountNumber, bank_code: bankCode });
+      return call('/bank/resolve?' + query);
+    },
     registerRecipient({ name, accountNumber, bankCode }) {
       return call('/transferrecipient', {
         type: 'nuban',

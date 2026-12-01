@@ -1,0 +1,70 @@
+﻿<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpotKick Withdrawal Review</title>
+<style>
+  body { font: 1rem system-ui, sans-serif; margin: 2rem auto; padding: 0 1rem; max-width: 48rem; color: #f4f6ee; background: #0b151d; }
+  input, button { padding: .6rem; font: inherit; margin: .25rem; }
+  li { margin: 1rem 0; overflow-wrap: anywhere; }
+</style>
+<h1>Withdrawal review</h1>
+<form id="access">
+  <label>Operator review key <input id="key" type="password" required autocomplete="off"></label>
+  <button>Load pending withdrawals</button>
+</form>
+<p id="status" role="status"></p>
+<ul id="withdrawals"></ul>
+<script type="module">
+  const get = id => document.getElementById(id);
+  const list = get('withdrawals');
+  const status = get('status');
+  const amount = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' });
+  let key;
+  async function request(reference) {
+    const result = await fetch((document.querySelector('meta[name="spotkick-api-origin"]')?.content ?? '') + '/api/operations/withdrawals', {
+      method: reference ? 'POST' : 'GET',
+      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: reference ? JSON.stringify({ reference }) : undefined,
+    });
+    const data = await result.json();
+    if (!result.ok) throw new Error(reference && result.status >= 500
+      ? 'Paystack could not confirm the reference. Review it in the Paystack dashboard. The balance remains held.'
+      : data.error);
+    return data;
+  }
+  async function load() {
+    const { withdrawals } = await request();
+    list.replaceChildren(...withdrawals.map(row => {
+      const entry = document.createElement('li');
+      entry.textContent = [row.reference, amount.format(row.amount / 100),
+        row.lastFour ? 'Account ending in ' + row.lastFour : null,
+        row.providerStatus ?? 'Awaiting Paystack', new Date(row.created_at).toLocaleString()].filter(Boolean).join(' · ');
+      const button = document.createElement('button');
+      button.textContent = 'Verify with Paystack';
+      button.onclick = async () => {
+        button.disabled = true;
+        try {
+          const result = await request(row.reference);
+          await load();
+          status.textContent = row.reference + ' · ' + result.status;
+        } catch (error) {
+          status.textContent = error.message;
+        } finally {
+          button.disabled = false;
+        }
+      };
+      entry.append(button);
+      return entry;
+    }));
+    status.textContent = withdrawals.length ? '' : 'No pending withdrawals.';
+  }
+  get('access').onsubmit = async event => {
+    event.preventDefault();
+    key = get('key').value;
+    get('key').value = '';
+    list.replaceChildren();
+    try { await load(); } catch (error) { status.textContent = error.message; }
+  };
+</script>
+</html>

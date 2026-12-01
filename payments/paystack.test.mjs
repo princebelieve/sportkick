@@ -55,3 +55,21 @@ test('a live key verifies live transactions without a mode setting', async () =>
   assert.deepEqual(await api.verify(order), transaction);
   assert.throws(() => createPaystack({ secretKey: 'pk_test_example' }), /secret key/);
 });
+
+test('bank verification and recipient registration send the Nigerian destination', async () => {
+  const calls = [];
+  const api = createPaystack({
+    secretKey: 'sk_test_example',
+    fetch: async (url, options) => {
+      calls.push({ url, options });
+      return Response.json({ status: true, data: { account_name: 'Example Name', recipient_code: 'RCP_example' } });
+    },
+  });
+  const details = { accountNumber: '0123456789', bankCode: '058' };
+  const { account_name: name } = await api.resolveAccount(details);
+  await api.registerRecipient({ ...details, name });
+  assert.match(calls[0].url, /bank\/resolve\?account_number=0123456789&bank_code=058$/);
+  assert.deepEqual(JSON.parse(calls[1].options.body), {
+    type: 'nuban', name: 'Example Name', account_number: '0123456789', bank_code: '058', currency: 'NGN',
+  });
+});

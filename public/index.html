@@ -2,7 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SpotKick Wallet</title>
+  <title>SpotKick by S. B. Ibhadode Technologies</title>
+  <meta name="description" content="SpotKick is a two-player penalty shootout game by S. B. Ibhadode Technologies. Practice solo or challenge a friend.">
+  <meta name="author" content="S. B. Ibhadode Technologies">
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; color: #f4f6ee; background: #0b151d; font: 1rem system-ui, sans-serif; }
@@ -16,9 +18,11 @@
     button { background: #cefa44; color: #111b16; border: 0; font-weight: 700; cursor: pointer; }
     button.secondary { background: #263c42; color: #fff; }
     button:disabled { opacity: .6; cursor: wait; }
-    #goal { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; padding: .5rem; border: .2rem solid #f4f6ee; background: #0e3529; margin-top: 1rem; }
+    :is(#goal, #practice-goal) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; padding: .5rem; border: .2rem solid #f4f6ee; background: #0e3529; margin-top: 1rem; }
     select { font: inherit; padding: .5rem; }
     #balance { font-size: 2.5rem; margin: .5rem 0 1rem; }
+    .publisher { margin: .25rem 0 0; color: #d6e1d9; font-size: .9rem; }
+    .publisher a { color: inherit; text-underline-offset: .2em; }
     #status { min-height: 1.5rem; }
     ol { padding: 0; list-style: none; }
     li { border-top: 1px solid #345057; padding: .8rem 0; }
@@ -28,10 +32,28 @@
 </head>
 <body>
 <main>
-  <header><h1>SPOTKICK</h1><button id="logout" class="secondary" hidden>Sign out</button></header>
+  <header>
+    <div>
+      <h1>SPOTKICK</h1>
+      <p class="publisher">A product of <a href="https://sbi.globalcreest.com/" target="_blank" rel="noopener noreferrer">S. B. Ibhadode Technologies</a></p>
+    </div>
+    <button id="logout" class="secondary" hidden>Sign out</button>
+  </header>
   <p id="status" role="status" aria-live="polite"></p>
-  <section id="account">
-    <h2>Open your wallet</h2>
+  <nav aria-label="Play modes">
+    <button id="practice-tab">Offline practice</button>
+    <button id="online-tab" class="secondary">Play a friend online</button>
+    <button id="wallet-tab" class="secondary">Wallet online</button>
+  </nav>
+  <section id="practice">
+    <h2>Penalty shootout</h2>
+    <p>Five shots each against the computer.</p>
+    <p id="practice-score" aria-live="polite"></p>
+    <div id="practice-goal" aria-label="Goal zones"></div>
+    <button id="practice-restart" class="secondary">Restart practice</button>
+  </section>
+  <section id="account" hidden>
+    <h2>Sign in to continue online</h2>
     <form id="auth">
       <label>Email <input name="email" type="email" required autocomplete="email"></label>
       <label>Password <input name="password" type="password" minlength="12" maxlength="128" required></label>
@@ -39,17 +61,17 @@
     </form>
   </section>
   <div id="wallet" hidden>
-    <section id="arena">
+    <section id="arena" hidden>
       <h2>Penalty shootout</h2>
       <form id="challenge">
-        <label>Stake per player <select name="stake"><option value="0">Free practice</option><option value="10000">₦100</option><option value="50000">₦500</option><option value="100000">₦1,000</option></select></label>
+        <label>Stake per player <select name="stake"><option value="0">Free friend match</option><option value="10000">₦100</option><option value="50000">₦500</option><option value="100000">₦1,000</option></select></label>
         <button>Create challenge</button>
       </form>
       <p id="match-info" aria-live="polite"></p>
       <div id="match-actions" class="actions"></div>
       <div id="goal" hidden></div>
     </section>
-    <section>
+    <section id="wallet-overview" hidden>
       <h2>Available balance</h2>
       <p id="mode"></p><p id="balance"></p>
       <nav aria-label="Wallet actions">
@@ -67,28 +89,37 @@
     </section>
     <section id="withdrawal" hidden>
       <h2>Withdraw to bank</h2>
-      <form id="transfer">
-        <label>Amount in naira <input name="amount" type="number" min="100" max="100000" step=".01" required></label>
-        <label>Account holder <input name="name" maxlength="100" required></label>
+      <p id="bank-destination"></p>
+      <form id="bank-form">
         <label>Bank code <input name="bankCode" inputmode="numeric" pattern="[0-9]{3,8}" required></label>
         <label>Account number <input name="accountNumber" inputmode="numeric" pattern="[0-9]{10}" required></label>
+        <button>Verify account</button>
+        <p id="bank-verification" aria-live="polite" hidden></p>
+        <button id="save-bank" type="button" hidden>Confirm and save account</button>
+      </form>
+      <form id="transfer" hidden>
+        <label>Amount in naira <input name="amount" type="number" min="100" max="100000" step=".01" required></label>
         <button>Request withdrawal</button>
       </form>
     </section>
     <section id="history" hidden><h2>Transactions</h2><ol id="transactions"></ol></section>
-    <section>
+    <section id="wallet-pass" hidden>
       <h2>24-hour board pass</h2>
+      <p>Each player needs an active pass to stake money. Free matches are always available.</p>
       <p id="pass"></p>
       <button id="buy">Buy a pass with Paystack</button>
     </section>
   </div>
 </main>
 <script type="module">
+  import { goalZones, startPractice, playPracticeKick } from '/practice.mjs';
   const el = id => document.getElementById(id);
   const naira = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' });
   const money = value => naira.format(value / 100);
   let token = sessionStorage.getItem('spotkick-session') || '';
-  let requestId = crypto.randomUUID();
+  let requestId;
+  let activeMode = 'practice';
+  const checkoutReference = new URL(location.href).searchParams.get('reference');
   let data;
   let matchId = new URL(location.href).searchParams.get('match');
   let room;
@@ -96,7 +127,8 @@
   let busy = false;
   function show(message) { el('status').textContent = message; }
   async function api(path, body) {
-    const response = await fetch('/api/' + path, {
+    if (navigator.onLine === false) throw new Error('You’re offline. Practice is still available.');
+    const response = await fetch((document.querySelector('meta[name="spotkick-api-origin"]')?.content ?? '') + '/api/' + path, {
       method: body === undefined ? 'GET' : 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -108,26 +140,33 @@
   async function perform(operation) {
     if (busy) return;
     busy = true;
-    try { await operation(); } catch (err) { show(err.message); } finally { busy = false; }
+    try { await operation(); } catch (err) { show(err.message); } finally { busy = false; syncOnlineView(); }
   }
   function panel(id) {
     for (const name of ['deposit','withdrawal','history']) el(name).hidden = name !== id;
   }
   async function renderWallet() {
     data = await api('wallet');
+    if (activeMode === 'practice') return;
     el('wallet').hidden = false;
     el('account').hidden = true;
     el('logout').hidden = false;
-    if (matchId && !room) await refreshMatch();
+    if (activeMode === 'friend' && matchId && !room) await refreshMatch();
     el('mode').textContent = data.mode === 'test' ? 'Paystack test mode' : '';
     el('balance').textContent = money(data.available);
-    el('pass').textContent = data.passUntil && Date.parse(data.passUntil) > Date.now()
+    el('bank-destination').textContent = data.bank
+      ? data.bank.name + ' · Account ending in ' + data.bank.lastFour
+      : 'Verify and save your bank account to withdraw.';
+    el('transfer').hidden = !data.bank;
+    const passActive = data.passUntil && Date.parse(data.passUntil) > Date.now();
+    el('buy').hidden = Boolean(passActive);
+    el('pass').textContent = passActive
       ? 'Active until ' + new Date(data.passUntil).toLocaleString()
       : 'Start a 24-hour pass for ' + money(data.passPrice) + '. One-time payment.';
     el('transactions').replaceChildren(...data.history.map(item => {
       const row = document.createElement('li');
       const ref = document.createElement('small');
-      row.textContent = item.kind + ' · ' + money(item.amount) + ' · ' + item.status;
+      row.textContent = item.kind + ' · ' + money(item.amount) + ' · ' + (item.providerStatus === 'otp' && item.status === 'pending' ? 'awaiting approval' : item.status);
       ref.textContent = item.reference;
       row.append(ref);
       if (item.status === 'pending') {
@@ -229,7 +268,7 @@
     });
   };
   setInterval(() => {
-    if (!busy && token && matchId && !['cancelled','finished'].includes(room?.status)) {
+    if (activeMode === 'friend' && navigator.onLine && !document.hidden && !busy && token && matchId && !['cancelled','finished'].includes(room?.status)) {
       perform(refreshMatch);
     }
   }, 1250);
@@ -245,7 +284,7 @@
       ({ token } = await api(event.submitter.value, form));
       sessionStorage.setItem('spotkick-session', token);
       el('auth').reset();
-      await renderWallet();
+      await openOnline();
     });
   };
   el('logout').onclick = () => {
@@ -258,12 +297,41 @@
     const amount = Math.round(Number(new FormData(event.target).get('amount')) * 100);
     perform(() => checkout({ amount, kind: 'deposit' }));
   };
+  let verifiedBank;
+  function clearBankConfirmation() {
+    verifiedBank = null;
+    el('bank-verification').hidden = true;
+    el('save-bank').hidden = true;
+  }
+  el('bank-form').oninput = clearBankConfirmation;
+  el('bank-form').onsubmit = event => {
+    event.preventDefault();
+    const details = Object.fromEntries(new FormData(event.target));
+    perform(async () => {
+      clearBankConfirmation();
+      const account = await api('bank/resolve', details);
+      const current = new FormData(el('bank-form'));
+      if (current.get('accountNumber') !== details.accountNumber || current.get('bankCode') !== details.bankCode) return;
+      verifiedBank = { ...details, confirmedName: account.name };
+      el('bank-verification').textContent = account.name + ' · Account ending in ' + account.lastFour;
+      el('bank-verification').hidden = false;
+      el('save-bank').hidden = false;
+    });
+  };
+  el('save-bank').onclick = () => perform(async () => {
+    if (!verifiedBank) return;
+    await api('bank/save', verifiedBank);
+    el('bank-form').reset();
+    clearBankConfirmation();
+    await renderWallet();
+    show('Bank account confirmed and saved.');
+  });
   el('transfer').onsubmit = event => {
     event.preventDefault();
     const form = Object.fromEntries(new FormData(event.target));
     perform(async () => {
-      await api('withdraw', { ...form, amount: Math.round(Number(form.amount) * 100), requestId });
-      requestId = crypto.randomUUID();
+      await api('withdraw', { ...form, amount: Math.round(Number(form.amount) * 100), requestId: requestId ??= crypto.randomUUID() });
+      requestId = undefined;
       event.target.reset();
       panel('history');
       await renderWallet();
@@ -271,18 +339,109 @@
     });
   };
   el('buy').onclick = () => perform(() => checkout({ kind: 'pass' }));
-  if (token) perform(async () => {
+  const practiceKey = 'spotkick-practice-v1';
+  function loadPractice() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(practiceKey));
+      if (saved && Number.isInteger(saved.kick) && saved.kick >= 0 && saved.kick <= 10 &&
+          Number.isInteger(saved.player) && saved.player >= 0 && saved.player <= Math.ceil(saved.kick / 2) &&
+          Number.isInteger(saved.computer) && saved.computer >= 0 && saved.computer <= Math.floor(saved.kick / 2) &&
+          typeof saved.last === 'string') return saved;
+    } catch {}
+    return startPractice();
+  }
+  let practice = loadPractice();
+  function savePractice() {
+    try {
+      localStorage.setItem(practiceKey, JSON.stringify(practice));
+    } catch {}
+  }
+  function renderPractice() {
+    const { kick, player, computer, last } = practice;
+    const score = 'You ' + player + '–' + computer + ' Computer';
+    const instruction = kick === 10
+      ? (player === computer ? 'Draw' : player > computer ? 'You win' : 'Computer wins')
+      : 'Kick ' + (kick + 1) + ' of 10 · ' + (kick % 2 ? 'Pick your dive' : 'Pick your shot');
+    el('practice-score').textContent = [score, last, instruction].filter(Boolean).join(' · ');
+    el('practice-goal').hidden = kick === 10;
+    for (const button of el('practice-goal').children) button.disabled = kick === 10;
+  }
+  goalZones.forEach((label, spot) => {
+    const button = document.createElement('button');
+    button.textContent = label;
+    button.onclick = () => {
+      practice = playPracticeKick(practice, spot);
+      savePractice();
+      renderPractice();
+    };
+    el('practice-goal').append(button);
+  });
+  el('practice-restart').onclick = () => {
+    practice = startPractice();
+    savePractice();
+    renderPractice();
+  };
+
+  let pendingCheckout = checkoutReference;
+  async function openOnline() {
+    if (!token) {
+      el('account').hidden = false;
+      return;
+    }
     await renderWallet();
-    const url = new URL(location.href);
-    const reference = url.searchParams.get('reference');
-    if (reference) {
-      const result = await api('refresh', { reference });
+    if (activeMode === 'wallet' && pendingCheckout) {
+      const result = await api('refresh', { reference: pendingCheckout });
+      pendingCheckout = null;
       await renderWallet();
+      if (activeMode !== 'wallet') return;
       panel('history');
       show('Checkout status: ' + result.status);
-      history.replaceState(null, '', url.pathname);
+      const url = new URL(location.href);
+      url.searchParams.delete('reference');
+      url.searchParams.delete('trxref');
+      history.replaceState(null, '', url);
+    }
+  }
+  function selectMode(mode) {
+    if (busy && mode !== 'practice') return;
+    activeMode = mode;
+    show('');
+    el('practice').hidden = mode !== 'practice';
+    el('wallet').hidden = true;
+    el('account').hidden = true;
+    el('logout').hidden = true;
+    el('arena').hidden = mode !== 'friend';
+    el('wallet-overview').hidden = mode !== 'wallet';
+    el('wallet-pass').hidden = mode !== 'wallet';
+    panel(null);
+    if (mode !== 'practice') perform(openOnline);
+  }
+  el('practice-tab').onclick = () => selectMode('practice');
+  el('online-tab').onclick = () => selectMode('friend');
+  el('wallet-tab').onclick = () => selectMode('wallet');
+  let reconnectPending = false;
+  function syncOnlineView() {
+    if (!reconnectPending || busy || !token || activeMode === 'practice' || !navigator.onLine) return;
+    reconnectPending = false;
+    perform(async () => {
+      if (activeMode === 'friend' && matchId && room) await refreshMatch();
+      else await openOnline();
+    });
+  }
+  window.addEventListener('online', () => {
+    reconnectPending = true;
+    syncOnlineView();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && activeMode !== 'practice') {
+      reconnectPending = true;
+      syncOnlineView();
     }
   });
+  if (matchId) el('online-tab').textContent = 'Open friend invite online';
+  if (pendingCheckout) el('wallet-tab').textContent = 'Check payment online';
+  renderPractice();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 </script>
 </body>
 </html>
