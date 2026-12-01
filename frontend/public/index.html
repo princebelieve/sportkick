@@ -17,6 +17,7 @@
     button,input,select{min-height:44px;border-radius:11px;padding:10px 14px;font:inherit}button{border:1px solid transparent;background:var(--lime);color:#11180a;font-weight:850;cursor:pointer;transition:transform .16s,filter .16s,background .16s}button:hover{filter:brightness(1.08);transform:translateY(-1px)}button:active{transform:translateY(1px)}button.secondary{background:#263944;color:var(--paper);border-color:#43565d}button:disabled{opacity:.48;cursor:not-allowed;transform:none}
     .scoreboard{display:flex;align-items:center;justify-content:center;gap:clamp(10px,3vw,28px);min-height:58px;margin-bottom:12px;padding:8px 14px;border:1px solid #ffffff24;border-radius:14px;background:#07131dcc;font-weight:900}.scoreboard .score{font-size:clamp(1.6rem,4vw,2.3rem);color:var(--lime)}.scoreboard .dash{font-size:1.5rem;color:#ffffff80}.scoreboard .round{margin-left:auto;color:var(--muted);font-size:.72rem;letter-spacing:.1em;text-align:right}
     .field-shell{position:relative;overflow:hidden;border-radius:16px;border:1px solid #ffffff35;background:#08111a;box-shadow:inset 0 0 50px #0008}.field-shell canvas{display:block;width:100%;height:auto;aspect-ratio:3/2}.field-topline{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}.field-tag{padding:7px 11px;border:1px solid #ffffff50;border-radius:999px;background:#06111cbb;color:#f7f3e8;font-size:.68rem;font-weight:900;letter-spacing:.11em;text-transform:uppercase;backdrop-filter:blur(8px)}.field-tag strong{color:var(--lime)}
+    .aim-hint{display:flex;align-items:center;gap:10px;margin:10px 2px;color:var(--lime);font-size:.78rem;font-weight:850;letter-spacing:.06em;text-transform:uppercase}.aim-hint::before{content:'↗';display:grid;place-items:center;width:28px;height:28px;border:1px solid var(--lime);border-radius:50%;font-size:1rem}
     .callout{min-height:28px;margin:10px 2px 14px;color:var(--paper);font-weight:750}.control-grid{display:grid;grid-template-columns:1fr;gap:14px}.control-label{display:block;margin:0 0 8px;color:var(--muted);font-size:.75rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase}.event-picks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.event-picks button,.techniques button,.zone-picks button{min-height:44px;background:#132632;border:1px solid #51626a;color:var(--paper);padding:9px 8px;font-size:.8rem}.event-picks button[aria-pressed=true],.techniques button[aria-pressed=true],.zone-picks button[aria-pressed=true]{background:var(--lime);border-color:var(--lime);color:#12180a}.techniques{display:flex;flex-wrap:wrap;gap:8px}.zone-picks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.zone-picks button{font-size:.78rem}.primary-action{width:100%;margin-top:12px;min-height:52px;font-size:.95rem;letter-spacing:.08em;text-transform:uppercase}.score-note{font-size:.85rem;color:var(--muted)}
     #balance{font-size:2.5rem;margin:.5rem 0 1rem}label{display:grid;gap:.4rem;margin-bottom:.75rem;color:var(--muted);font-weight:700}input{min-width:0;background:#0b151d;color:inherit;border:1px solid #50646b}select{background:#0b151d;color:inherit;border:1px solid #50646b}#status{min-height:1.3rem;color:var(--gold)}ol{padding:0;list-style:none}li{border-top:1px solid var(--line);padding:.8rem 0}li small{display:block;margin:.25rem 0;overflow-wrap:anywhere}[hidden]{display:none!important}
     #arena .field-shell{margin:10px 0 14px}#goal{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}.match-info{font-weight:800;color:var(--paper)}.auth-panel{max-width:560px}
@@ -46,6 +47,7 @@
     </div>
     <div class="scoreboard" aria-label="Training match score"><span>YOU</span><b class="score" id="practice-you-score">0</b><span class="dash">–</span><b class="score" id="practice-cpu-score">0</b><span>RIVALS</span><span class="round" id="practice-round">ATTEMPT 1 / 10</span></div>
     <div class="field-shell"><canvas id="practice-scene" aria-label="Floodlit football stadium with players and goalkeeper"></canvas><div class="field-topline"><span class="field-tag" id="field-event"><strong>LIVE</strong> · OPEN PLAY</span><span class="field-tag">NIGHT MATCH</span></div></div>
+    <p id="practice-aim-hint" class="aim-hint">Drag on the goal to aim · only you see the guide</p>
     <p id="practice-call" class="callout" aria-live="polite">The crowd is waiting. Choose your move.</p>
     <div class="control-grid">
       <div id="attack-controls">
@@ -87,6 +89,7 @@
     <section id="arena" hidden>
       <p class="eyebrow">Head-to-head match</p><h2>Face your friend.</h2>
       <div class="field-shell"><canvas id="friend-scene" aria-label="Floodlit football stadium match"></canvas><div class="field-topline"><span class="field-tag"><strong>LIVE</strong> · FRIEND MATCH</span><span class="field-tag">FIVE SHOTS EACH</span></div></div>
+      <p id="match-aim-hint" class="aim-hint" hidden>Drag on the goal to aim · only you see the guide</p>
       <form id="challenge">
         <label>Match stake per player <select name="stake"><option value="0">Free friend match</option><option value="10000">₦100</option><option value="50000">₦500</option><option value="100000">₦1,000</option></select></label>
         <button>Set up a match</button>
@@ -274,18 +277,29 @@
       } else {
         const shooter = room.kicks.length % 2 ? 'away' : 'home';
         const shooting = room.side === shooter;
+        const canAct = room.ownPick === null;
         const role = shooting ? 'Choose your attack' : 'Take your goalkeeping position';
         info.textContent = score + ' · Kick ' + (room.kicks.length + 1) + ' of 10 · ' +
           (room.ownPick === null ? role : 'Waiting for your friend');
         el('match-move-choice').hidden = room.ownPick !== null;
+        el('match-aim-hint').hidden = !shooting || !canAct;
+        friendScene?.setAimEnabled(shooting && canAct);
         if (room.ownPick === null) syncMatchChoices(shooting);
         el('match-call').textContent = room.ownPick !== null ? 'Your action is in. Waiting for the other player.'
           : shooting ? 'Pick the play, choose your finish, then place the shot.'
             : 'Read the attack, choose your keeper action, and dive.';
-        goal.hidden = room.ownPick !== null;
+        goal.hidden = shooting || room.ownPick !== null;
+        if (shooting && canAct) {
+          action('Shoot', () => {
+            const aim = friendScene?.getAim() ?? { zone: selectedMatchZone };
+            const move = { event: selectedMatchEvent, technique: selectedMatchTechnique };
+            return changeMatch('pick', { spot: aim.zone, kick: room.kicks.length, ...move });
+          });
+        }
         ['Top left','Top centre','Top right','Low left','Low centre','Low right'].forEach((label, spot) => {
           action(label, () => {
             selectedMatchZone = spot;
+            friendScene?.selectZone(spot);
             const move = shooting
               ? { event: selectedMatchEvent, technique: selectedMatchTechnique }
               : { keeperPlan: selectedKeeperPlan };
@@ -532,10 +546,12 @@
     el('practice-score').textContent = [last, outcome].filter(Boolean).join(' · ');
     el('attack-controls').hidden = !attacking;
     el('keeper-controls').hidden = attacking;
+    practiceScene?.setAimEnabled(attacking && kick < 10 && !animating);
+    el('practice-aim-hint').hidden = !attacking || kick >= 10;
     el('aim-label').textContent = attacking ? 'Choose where to place it' : 'Choose where to dive';
     el('take-action').textContent = kick === 10 ? 'Match complete' : animating ? 'Play in progress…' : attacking ? 'Run up and shoot' : 'Read the shot';
     el('take-action').disabled = kick === 10 || animating || !practiceScene;
-    el('practice-goal').hidden = kick === 10;
+    el('practice-goal').hidden = kick === 10 || attacking;
     for (const button of el('practice-goal').children) {
       button.disabled = kick === 10 || animating;
       button.setAttribute('aria-pressed', String(Number(button.dataset.zone) === selectedZone));
@@ -560,13 +576,15 @@
   el('take-action').onclick = () => {
     if (practice.kick >= 10 || animating || !practiceScene) return;
     const attacking = practice.kick % 2 === 0;
+    const aim = attacking ? practiceScene.getAim() : null;
+    const playerZone = aim?.zone ?? selectedZone;
     const opponentZone = Math.floor(Math.random() * goalZones.length);
-    const shotZone = attacking ? selectedZone : opponentZone;
-    const diveZone = attacking ? opponentZone : selectedZone;
+    const shotZone = attacking ? playerZone : opponentZone;
+    const diveZone = attacking ? opponentZone : playerZone;
     const goal = shotZone !== diveZone;
     const event = attacking ? selectedEvent : ['open', 'corner', 'free-kick', 'penalty'][Math.floor(Math.random() * 4)];
     const technique = attacking ? selectedTechnique : moveOptions[event][Math.floor(Math.random() * 3)];
-    practice = playPracticeKick(practice, selectedZone, opponentZone);
+    practice = playPracticeKick(practice, playerZone, opponentZone);
     savePractice();
     animating = true;
     el('field-event').textContent = (attacking ? 'ATTACK · ' : 'RIVALS · ') + eventNames[event].toUpperCase();
@@ -574,7 +592,7 @@
       ? eventNames[event] + ': ' + technique.toLowerCase() + ' — make your move.'
       : 'Rivals try a ' + technique.toLowerCase() + '. Set and react!';
     renderPractice();
-    practiceScene.playAction({ zone: shotZone, keeperZone: diveZone, goal, event, technique, attacking, keeperPlan });
+    practiceScene.playAction({ zone: shotZone, aim: aim && { x: aim.x, y: aim.y }, keeperZone: diveZone, goal, event, technique, attacking, keeperPlan });
   };
   el('practice-restart').onclick = () => {
     practice = startPractice();

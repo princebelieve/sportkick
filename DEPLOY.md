@@ -38,7 +38,7 @@ Set these Render environment variables:
 | `MONGODB_URI` | Your Atlas URI for `spotkick` |
 | `PAYSTACK_SECRET_KEY` | Your Paystack test secret key |
 | `PAYSTACK_WEBHOOK_SECRET` | Only if Paystack supplies a separate signing secret |
-| `PUBLIC_ORIGIN` | The Vercel production origin, with no trailing slash; set after step 3 |
+| `PUBLIC_ORIGIN` | `https://sportkick.vercel.app` (exactly; no trailing slash) |
 | `PASS_PRICE_KOBO` | Optional; defaults to `10000` (₦100) |
 | `PAYOUT_REVIEW_KEY` | Optional random secret of at least 32 characters for withdrawal review |
 
@@ -49,7 +49,7 @@ Render supplies `PORT` and `RENDER_EXTERNAL_URL`. In deployed mode, `/api/*` and
 1. Import the same GitHub repository into Vercel.
 2. Set **Root Directory** to `frontend` and **Framework Preset** to **Other**. The `frontend` directory contains the static site and its Vercel build config, without the Express server.
 3. Add the environment variable `SPOTKICK_API_ORIGIN` with the Render service's HTTPS origin and no trailing slash. Deploy.
-4. Copy the Vercel production origin into Render's `PUBLIC_ORIGIN` environment variable, with no trailing slash, and redeploy Render. This enables browser requests from Vercel and sends Paystack checkout returns to the Vercel site.
+4. Set Render's `PUBLIC_ORIGIN` to `https://sportkick.vercel.app` exactly, with no trailing slash, and redeploy Render. The API uses this exact browser origin for CORS and Paystack checkout returns.
 
 Share the **Vercel URL** with players. The Render origin is used by the frontend for API operations and by Paystack for webhooks; it is not a player-facing website.
 
