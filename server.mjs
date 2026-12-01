@@ -223,6 +223,11 @@ async function route(req, res) {
     writeJson(res, 200, { ok: true });
     return;
   }
+  // In the deployed split, Render serves API operations only; Vercel serves user-facing pages.
+  if (process.env.RENDER_EXTERNAL_URL && !path.startsWith('/api/')) {
+    writeJson(res, 404, { error: 'Not found.' });
+    return;
+  }
   const asset = req.method === 'GET' && {
     '/': ['index.html', 'text/html'],
     '/operations/withdrawals': ['withdrawal-review.html', 'text/html'],
@@ -230,7 +235,7 @@ async function route(req, res) {
     '/practice.mjs': ['practice.mjs', 'text/javascript'],
   }[path];
   if (Array.isArray(asset)) {
-    const file = await readFile(new URL('./public/' + asset[0], import.meta.url));
+    const file = await readFile(new URL('./frontend/public/' + asset[0], import.meta.url));
     res.writeHead(200, { 'Content-Type': asset[1] + '; charset=utf-8', 'Cache-Control': 'no-cache' });
     res.end(file);
     return;

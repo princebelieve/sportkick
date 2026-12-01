@@ -1,6 +1,6 @@
 ﻿import assert from 'node:assert/strict';
 import test from 'node:test';
-import { playPracticeKick, startPractice } from './public/practice.mjs';
+import { playPracticeKick, startPractice } from './frontend/public/practice.mjs';
 
 test('practice alternates five shots for each side and stops at ten', () => {
   let state = startPractice();

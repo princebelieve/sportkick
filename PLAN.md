@@ -1,5 +1,7 @@
 # SpotKick rebuild
 
+This file records the original product plan. For the implemented stack and current deployment steps, see [README.md](README.md) and [DEPLOY.md](DEPLOY.md).
+
 SpotKick is a mobile-first penalty shootout for two friends. One player sets the stake and sends a private link. The other sees the stake and pot before accepting. Each takes five shots. The winner receives the pot and a draw returns each stake. Free practice uses the same match engine.
 
 ## What players see
@@ -11,7 +13,7 @@ SpotKick is a mobile-first penalty shootout for two friends. One player sets the
 
 ## Deployment and responsiveness
 
-- **Vercel** serves a static Vite and TypeScript frontend. **Render** runs a portable Node.js and TypeScript service with HTTP endpoints and WebSockets. PostgreSQL stores match state, player sessions and payment records. The Render service can also serve the frontend build, giving us a single-host option and a way to move providers. Configure the API URL, browser origins and database through environment variables.
+- **Current deployment:** Vercel serves the player-facing static frontend from `frontend/`; Render runs the Node.js and Express API with MongoDB Atlas. In deployed mode, Render has operational API endpoints and no player-facing pages. Locally, the Node service can serve both frontend and API. The current browser implementation uses polling; it does not use Vite, TypeScript, PostgreSQL, or WebSockets.
 - Keep the stadium artwork compressed and responsive. Use CSS for shot and save animation with reduced-motion support. Load controls and scoreboard immediately. The server sends compact events after committed state changes, and clients recover missed events by retrieving a fresh match snapshot.
 - Set initial release targets of p75 LCP under 2.5 seconds on a mid-range Android phone over mobile data and p95 pick acknowledgment under 500 ms on warmed infrastructure. Measure from Nigeria where possible. Benchmark candidate backend regions before selecting one. Render's free web service sleeps after inactivity, so budget an always-on instance for a public launch that needs fast first connections.
 

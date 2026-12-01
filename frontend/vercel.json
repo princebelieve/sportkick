@@ -1,7 +1,6 @@
 ﻿{
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": null,
-  "buildCommand": "node build-frontend.mjs",
+  "buildCommand": "node build.mjs",
   "outputDirectory": "dist",
   "rewrites": [
     { "source": "/operations/withdrawals", "destination": "/withdrawal-review.html" }

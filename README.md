@@ -2,7 +2,7 @@
 
 SpotKick is a product of [S. B. Ibhadode Technologies](https://sbi.globalcreest.com/).
 
-[Deploy on a free Render Web Service](DEPLOY-RENDER.md).
+[Deploy the public game on Vercel with the API on Render](DEPLOY.md).
 
 Run npm install, then npm start. Open http://localhost:3000 for practice. The browser caches the game after the first successful visit on localhost or HTTPS. For online play and wallet operations, copy .env.example to .env and configure a MongoDB replica-set MONGODB_URI and your Paystack secret key. The server creates MongoDB indexes on startup. Wallet and match transactions require a replica set, such as Atlas. Run npm test for the isolated payment tests.
 
@@ -15,6 +15,6 @@ Review flow
 3. Play ten kicks. The winner receives a wallet credit for the pot, or both wallets get their stakes back on a draw. This model settles draws inside the wallet. It does not refund the original deposits to a bank or card.
 4. Request a manual withdrawal to a Nigerian bank account. Track pending and final statuses under Transactions. Paystack can require approval or OTP from the merchant.
 
-The same Node service serves the UI and API, so it can run as one Render web service wired to MongoDB Atlas. A Vercel frontend split needs an API origin and matching CORS configuration. The first gameplay implementation uses polling. WebSockets and mobile performance measurements are still pending.
+Locally, the Node service serves both the UI and API. In the deployment, Vercel serves the player-facing game pages and Render serves operational API endpoints; Render does not host or redirect to the game. The frontend uses polling. WebSockets and mobile performance measurements are still pending.
 
 This build needs a database-backed browser run and Paystack sandbox verification. Before going live, review account verification, deposit disputes, withdrawal destination controls, and recovery of transfers that were queued but not submitted. Waiting challenges can be cancelled by the inviter. Expiry and handling for abandoned active matches are pending.
