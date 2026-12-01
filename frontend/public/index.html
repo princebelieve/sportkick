@@ -6,51 +6,74 @@
   <meta name="description" content="SpotKick is a two-player penalty shootout game by S. B. Ibhadode Technologies. Practice solo or challenge a friend.">
   <meta name="author" content="S. B. Ibhadode Technologies">
   <style>
-    * { box-sizing: border-box; }
-    body { margin: 0; color: #f4f6ee; background: #0b151d; font: 1rem system-ui, sans-serif; }
-    main { width: min(100% - 2rem, 42rem); margin: 2rem auto; }
-    h1 { font-size: clamp(2rem, 8vw, 4rem); margin: 0; }
-    header, nav, .actions { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
-    section { background: #14252d; border: 1px solid #31494c; padding: 1rem; margin-top: 1rem; border-radius: .75rem; }
-    label { display: grid; gap: .4rem; margin-bottom: .75rem; }
-    button, input { min-height: 44px; border-radius: .45rem; padding: .6rem .8rem; font: inherit; }
-    input { min-width: 0; background: #0b151d; color: inherit; border: 1px solid #50646b; }
-    button { background: #cefa44; color: #111b16; border: 0; font-weight: 700; cursor: pointer; }
-    button.secondary { background: #263c42; color: #fff; }
-    button:disabled { opacity: .6; cursor: wait; }
-    :is(#goal, #practice-goal) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; padding: .5rem; border: .2rem solid #f4f6ee; background: #0e3529; margin-top: 1rem; }
-    select { font: inherit; padding: .5rem; }
-    #balance { font-size: 2.5rem; margin: .5rem 0 1rem; }
-    .publisher { margin: .25rem 0 0; color: #d6e1d9; font-size: .9rem; }
-    .publisher a { color: inherit; text-underline-offset: .2em; }
-    #status { min-height: 1.5rem; }
-    ol { padding: 0; list-style: none; }
-    li { border-top: 1px solid #345057; padding: .8rem 0; }
-    li small { display: block; margin: .25rem 0; overflow-wrap: anywhere; }
-    [hidden] { display: none !important; }
+    :root{color-scheme:dark;--night:#07111b;--panel:#101f2b;--panel2:#192c38;--lime:#c9ff00;--gold:#f1c95b;--paper:#f7f3e8;--muted:#a9b8bc;--line:#40545b}
+    *{box-sizing:border-box}body{margin:0;color:var(--paper);background:radial-gradient(ellipse at 50% -30%,#2b4450 0,var(--night) 64%);font:500 16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+    main{width:min(100% - 24px,1040px);margin:20px auto 64px}header,.topline,nav,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+    h1{margin:0;font-size:clamp(1.5rem,4vw,2.5rem);font-weight:950;letter-spacing:-.06em}h2{margin:.15rem 0 .4rem;font-size:clamp(1.45rem,4vw,2.2rem);letter-spacing:-.04em}p{margin:.3rem 0;color:var(--muted)}
+    .publisher{font-size:.78rem;letter-spacing:.04em}.publisher a{color:var(--paper);text-underline-offset:.2em}.brand-mark span{color:var(--lime)}#logout{margin-left:auto}
+    nav{justify-content:flex-start;overflow-x:auto;margin:20px 0 12px;padding:4px 0}.mode-tab{background:transparent;border:1px solid var(--line);color:var(--paper);border-radius:999px;padding:10px 18px;white-space:nowrap}.mode-tab.active{background:var(--lime);color:#10170a;border-color:var(--lime)}
+    section{background:linear-gradient(145deg,rgba(25,44,56,.94),rgba(11,24,33,.98));border:1px solid rgba(199,255,0,.2);padding:clamp(14px,3vw,28px);margin-top:14px;border-radius:20px;box-shadow:0 22px 80px #0005}
+    .eyebrow,.mono{font-size:.7rem;font-weight:850;letter-spacing:.19em;text-transform:uppercase;color:var(--lime)}.game-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:16px}.game-heading p{max-width:58ch}
+    button,input,select{min-height:44px;border-radius:11px;padding:10px 14px;font:inherit}button{border:1px solid transparent;background:var(--lime);color:#11180a;font-weight:850;cursor:pointer;transition:transform .16s,filter .16s,background .16s}button:hover{filter:brightness(1.08);transform:translateY(-1px)}button:active{transform:translateY(1px)}button.secondary{background:#263944;color:var(--paper);border-color:#43565d}button:disabled{opacity:.48;cursor:not-allowed;transform:none}
+    .scoreboard{display:flex;align-items:center;justify-content:center;gap:clamp(10px,3vw,28px);min-height:58px;margin-bottom:12px;padding:8px 14px;border:1px solid #ffffff24;border-radius:14px;background:#07131dcc;font-weight:900}.scoreboard .score{font-size:clamp(1.6rem,4vw,2.3rem);color:var(--lime)}.scoreboard .dash{font-size:1.5rem;color:#ffffff80}.scoreboard .round{margin-left:auto;color:var(--muted);font-size:.72rem;letter-spacing:.1em;text-align:right}
+    .field-shell{position:relative;overflow:hidden;border-radius:16px;border:1px solid #ffffff35;background:#08111a;box-shadow:inset 0 0 50px #0008}.field-shell canvas{display:block;width:100%;height:auto;aspect-ratio:3/2}.field-topline{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}.field-tag{padding:7px 11px;border:1px solid #ffffff50;border-radius:999px;background:#06111cbb;color:#f7f3e8;font-size:.68rem;font-weight:900;letter-spacing:.11em;text-transform:uppercase;backdrop-filter:blur(8px)}.field-tag strong{color:var(--lime)}
+    .callout{min-height:28px;margin:10px 2px 14px;color:var(--paper);font-weight:750}.control-grid{display:grid;grid-template-columns:1fr;gap:14px}.control-label{display:block;margin:0 0 8px;color:var(--muted);font-size:.75rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase}.event-picks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.event-picks button,.techniques button,.zone-picks button{min-height:44px;background:#132632;border:1px solid #51626a;color:var(--paper);padding:9px 8px;font-size:.8rem}.event-picks button[aria-pressed=true],.techniques button[aria-pressed=true],.zone-picks button[aria-pressed=true]{background:var(--lime);border-color:var(--lime);color:#12180a}.techniques{display:flex;flex-wrap:wrap;gap:8px}.zone-picks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.zone-picks button{font-size:.78rem}.primary-action{width:100%;margin-top:12px;min-height:52px;font-size:.95rem;letter-spacing:.08em;text-transform:uppercase}.score-note{font-size:.85rem;color:var(--muted)}
+    #balance{font-size:2.5rem;margin:.5rem 0 1rem}label{display:grid;gap:.4rem;margin-bottom:.75rem;color:var(--muted);font-weight:700}input{min-width:0;background:#0b151d;color:inherit;border:1px solid #50646b}select{background:#0b151d;color:inherit;border:1px solid #50646b}#status{min-height:1.3rem;color:var(--gold)}ol{padding:0;list-style:none}li{border-top:1px solid var(--line);padding:.8rem 0}li small{display:block;margin:.25rem 0;overflow-wrap:anywhere}[hidden]{display:none!important}
+    #arena .field-shell{margin:10px 0 14px}#goal{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}.match-info{font-weight:800;color:var(--paper)}.auth-panel{max-width:560px}
+    @media(max-width:560px){main{width:min(100% - 14px,1040px);margin:10px auto 36px}.game-heading{align-items:flex-start}.game-heading .secondary{padding-inline:10px}.scoreboard{gap:10px;padding:8px}.scoreboard .round{max-width:80px;font-size:.62rem}.event-picks{grid-template-columns:repeat(2,minmax(0,1fr))}.field-shell canvas{aspect-ratio:1.2/1}.field-tag{font-size:.58rem;padding:6px 8px}.zone-picks{gap:6px}.zone-picks button{padding:8px 3px;font-size:.69rem}}
+    @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
   </style>
 </head>
 <body>
 <main>
   <header>
-    <div>
-      <h1>SPOTKICK</h1>
+    <div class="brand-mark">
+      <h1>SPOT<span>KICK</span></h1>
       <p class="publisher">A product of <a href="https://sbi.globalcreest.com/" target="_blank" rel="noopener noreferrer">S. B. Ibhadode Technologies</a></p>
     </div>
     <button id="logout" class="secondary" hidden>Sign out</button>
   </header>
   <p id="status" role="status" aria-live="polite"></p>
   <nav aria-label="Play modes">
-    <button id="practice-tab">Offline practice</button>
-    <button id="online-tab" class="secondary">Play a friend online</button>
-    <button id="wallet-tab" class="secondary">Wallet online</button>
+    <button id="practice-tab" class="mode-tab active">Training ground</button>
+    <button id="online-tab" class="mode-tab">Challenge a friend</button>
+    <button id="wallet-tab" class="mode-tab">Player wallet</button>
   </nav>
-  <section id="practice">
-    <h2>Penalty shootout</h2>
-    <p>Five shots each against the computer.</p>
-    <p id="practice-score" aria-live="polite"></p>
-    <div id="practice-goal" aria-label="Goal zones"></div>
-    <button id="practice-restart" class="secondary">Restart practice</button>
+  <section id="practice" class="game-panel">
+    <div class="game-heading">
+      <div><p class="eyebrow">Floodlights on · Training match</p><h2>Take your moment.</h2><p>Open play, corners, free kicks, and penalties. Five attacks each. Read the keeper and make it count.</p></div>
+      <button id="practice-restart" class="secondary">New match</button>
+    </div>
+    <div class="scoreboard" aria-label="Training match score"><span>YOU</span><b class="score" id="practice-you-score">0</b><span class="dash">–</span><b class="score" id="practice-cpu-score">0</b><span>RIVALS</span><span class="round" id="practice-round">ATTEMPT 1 / 10</span></div>
+    <div class="field-shell"><canvas id="practice-scene" aria-label="Floodlit football stadium with players and goalkeeper"></canvas><div class="field-topline"><span class="field-tag" id="field-event"><strong>LIVE</strong> · OPEN PLAY</span><span class="field-tag">NIGHT MATCH</span></div></div>
+    <p id="practice-call" class="callout" aria-live="polite">The crowd is waiting. Choose your move.</p>
+    <div class="control-grid">
+      <div id="attack-controls">
+        <span class="control-label">Choose the situation</span>
+        <div class="event-picks" id="practice-events">
+          <button type="button" data-event="open" aria-pressed="true">Open play</button>
+          <button type="button" data-event="corner" aria-pressed="false">Corner</button>
+          <button type="button" data-event="free-kick" aria-pressed="false">Free kick</button>
+          <button type="button" data-event="penalty" aria-pressed="false">Penalty</button>
+        </div>
+        <span class="control-label" style="margin-top:14px">Choose your technique</span>
+        <div class="techniques" id="practice-techniques"></div>
+      </div>
+      <div id="keeper-controls" hidden>
+        <span class="control-label">Read the attacker</span>
+        <div class="techniques" id="keeper-techniques">
+          <button type="button" data-keeper="hold" aria-pressed="true">Hold your line</button>
+          <button type="button" data-keeper="read" aria-pressed="false">Read the shot</button>
+          <button type="button" data-keeper="rush" aria-pressed="false">Come off your line</button>
+        </div>
+      </div>
+      <div>
+        <span class="control-label" id="aim-label">Pick the shot direction</span>
+        <div id="practice-goal" class="zone-picks" aria-label="Shot or dive direction"></div>
+        <button id="take-action" class="primary-action">Take the shot</button>
+      </div>
+    </div>
+    <p id="practice-score" class="score-note" aria-live="polite"></p>
   </section>
   <section id="account" hidden>
     <h2>Sign in to continue online</h2>
@@ -62,12 +85,18 @@
   </section>
   <div id="wallet" hidden>
     <section id="arena" hidden>
-      <h2>Penalty shootout</h2>
+      <p class="eyebrow">Head-to-head match</p><h2>Face your friend.</h2>
+      <div class="field-shell"><canvas id="friend-scene" aria-label="Floodlit football stadium match"></canvas><div class="field-topline"><span class="field-tag"><strong>LIVE</strong> · FRIEND MATCH</span><span class="field-tag">FIVE SHOTS EACH</span></div></div>
       <form id="challenge">
-        <label>Stake per player <select name="stake"><option value="0">Free friend match</option><option value="10000">₦100</option><option value="50000">₦500</option><option value="100000">₦1,000</option></select></label>
-        <button>Create challenge</button>
+        <label>Match stake per player <select name="stake"><option value="0">Free friend match</option><option value="10000">₦100</option><option value="50000">₦500</option><option value="100000">₦1,000</option></select></label>
+        <button>Set up a match</button>
       </form>
-      <p id="match-info" aria-live="polite"></p>
+      <p id="match-info" class="match-info" aria-live="polite"></p>
+      <p id="match-call" class="callout" aria-live="polite">Build your attack and take your shot.</p>
+      <div id="match-move-choice" hidden>
+        <div id="match-event-choice"><span class="control-label">Choose the attacking situation</span><div id="match-events" class="event-picks"></div><span class="control-label" style="margin-top:12px">Choose the finish or delivery</span><div id="match-techniques" class="techniques"></div></div>
+        <div id="match-keeper-choice" hidden><span class="control-label">Goalkeeper action</span><div id="match-keeper-plans" class="techniques"></div></div>
+      </div>
       <div id="match-actions" class="actions"></div>
       <div id="goal" hidden></div>
     </section>
@@ -113,6 +142,7 @@
 </main>
 <script type="module">
   import { goalZones, startPractice, playPracticeKick } from '/practice.mjs';
+  import { mountFootballScene } from '/football-scene.mjs';
   const el = id => document.getElementById(id);
   const naira = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' });
   const money = value => naira.format(value / 100);
@@ -125,7 +155,24 @@
   let room;
   let requestGeneration = 0;
   let busy = false;
+  let practiceScene;
+  let friendScene;
+  let animating = false;
+  let selectedMatchEvent = 'open';
+  let selectedMatchTechnique = 'Driven shot';
+  let selectedKeeperPlan = 'hold';
+  let selectedMatchZone = 4;
   function show(message) { el('status').textContent = message; }
+  mountFootballScene(el('practice-scene'), action => {
+    animating = false;
+    renderPractice();
+    el('practice-call').textContent = action.goal
+      ? 'GOAL! The stands erupt under the floodlights.'
+      : 'Saved! The goalkeeper gets down and turns it away.';
+  }).then(scene => { practiceScene = scene; renderPractice(); })
+    .catch(() => { el('practice-call').textContent = 'The match scene could not load. Check that the stadium assets are deployed.'; });
+  mountFootballScene(el('friend-scene')).then(scene => { friendScene = scene; })
+    .catch(() => {});
   async function api(path, body) {
     if (navigator.onLine === false) throw new Error('You’re offline. Practice is still available.');
     const response = await fetch((document.querySelector('meta[name="spotkick-api-origin"]')?.content ?? '') + '/api/' + path, {
@@ -189,12 +236,15 @@
     const info = el('match-info');
     const actions = el('match-actions');
     const goal = el('goal');
+    goal.className = 'zone-picks';
     actions.replaceChildren();
     goal.replaceChildren();
     goal.hidden = true;
+    el('match-move-choice').hidden = true;
     const stake = room.stake ? money(room.stake) + ' each · ' + money(room.stake * 2) + ' pot' : 'Free practice';
     function action(title, handler, container = actions) {
       const button = document.createElement('button');
+      button.type = 'button';
       button.textContent = title;
       button.onclick = () => perform(handler);
       container.append(button);
@@ -220,14 +270,28 @@
         const walletResult = room.stake && room.winner === 'draw' ? ' · Stake returned to your wallet'
           : room.stake && room.winner === room.side ? ' · ' + money(room.stake * 2) + ' added to your wallet' : '';
         info.textContent = score + ' · ' + result + walletResult;
+        el('match-call').textContent = 'Full time · ' + result + '. The crowd celebrates the final whistle.';
       } else {
         const shooter = room.kicks.length % 2 ? 'away' : 'home';
-        const role = room.side === shooter ? 'Pick your shot' : 'Pick your dive';
+        const shooting = room.side === shooter;
+        const role = shooting ? 'Choose your attack' : 'Take your goalkeeping position';
         info.textContent = score + ' · Kick ' + (room.kicks.length + 1) + ' of 10 · ' +
           (room.ownPick === null ? role : 'Waiting for your friend');
-        goal.hidden = false;
+        el('match-move-choice').hidden = room.ownPick !== null;
+        if (room.ownPick === null) syncMatchChoices(shooting);
+        el('match-call').textContent = room.ownPick !== null ? 'Your action is in. Waiting for the other player.'
+          : shooting ? 'Pick the play, choose your finish, then place the shot.'
+            : 'Read the attack, choose your keeper action, and dive.';
+        goal.hidden = room.ownPick !== null;
         ['Top left','Top centre','Top right','Low left','Low centre','Low right'].forEach((label, spot) => {
-          action(label, () => changeMatch('pick', { spot, kick: room.kicks.length }), goal);
+          action(label, () => {
+            selectedMatchZone = spot;
+            const move = shooting
+              ? { event: selectedMatchEvent, technique: selectedMatchTechnique }
+              : { keeperPlan: selectedKeeperPlan };
+            return changeMatch('pick', { spot, kick: room.kicks.length, ...move });
+          }, goal);
+          goal.lastElementChild.setAttribute('aria-pressed', String(selectedMatchZone === spot));
           goal.lastElementChild.disabled = room.ownPick !== null;
         });
       }
@@ -236,20 +300,42 @@
       action('New challenge', async () => { location.assign('/'); });
     }
   }
+  function animateResolvedMatch(previous, next) {
+    if ((next.kicks?.length ?? 0) <= (previous?.kicks?.length ?? 0)) return;
+    const kick = next.kicks.at(-1);
+    const attacking = kick.shooter === next.side;
+    friendScene?.selectZone(kick.shotZone ?? 4);
+    friendScene?.playAction({
+      zone: kick.shotZone ?? 4,
+      keeperZone: kick.diveZone ?? 4,
+      event: kick.event ?? 'open',
+      technique: kick.technique ?? 'Driven shot',
+      keeperPlan: kick.keeperPlan ?? 'hold',
+      goal: kick.goal,
+      attacking,
+    });
+    el('match-call').textContent = kick.goal
+      ? (attacking ? 'GOAL! You find the net.' : 'The rival finds the net.')
+      : (attacking ? 'Saved! The keeper gets across.' : 'What a save! You keep it out.');
+  }
   async function refreshMatch() {
     const generation = ++requestGeneration;
     const next = await api('match/view', { id: matchId });
     if (generation !== requestGeneration) return;
     const changed = JSON.stringify(next) !== JSON.stringify(room);
     if (!changed) return;
+    const previousRoom = room;
     const previous = room?.status;
     room = next;
+    animateResolvedMatch(previousRoom, room);
     renderMatch();
     if (previous && previous !== room.status) await renderWallet();
   }
   async function changeMatch(action, values = {}) {
     ++requestGeneration;
+    const previousRoom = room;
     room = await api('match/' + action, { id: matchId, ...values });
+    animateResolvedMatch(previousRoom, room);
     renderMatch();
     if (action !== 'pick' || room.status === 'finished') await renderWallet();
   }
@@ -351,6 +437,86 @@
     return startPractice();
   }
   let practice = loadPractice();
+  let selectedZone = 4;
+  let selectedEvent = 'open';
+  let selectedTechnique = 'Driven shot';
+  let keeperPlan = 'hold';
+  const moveOptions = {
+    open: ['Driven shot', 'Curling finish', 'Chip the keeper'],
+    corner: ['Near-post cross', 'Far-post cross', 'Short corner'],
+    'free-kick': ['Bend over the wall', 'Low drive', 'Power strike'],
+    penalty: ['Side-foot placement', 'Power penalty', 'Panenka'],
+  };
+  const eventNames = { open: 'Open play', corner: 'Corner', 'free-kick': 'Free kick', penalty: 'Penalty' };
+  function syncMatchChoices(shooting) {
+    el('match-event-choice').hidden = !shooting;
+    el('match-keeper-choice').hidden = shooting;
+    const events = el('match-events');
+    events.replaceChildren();
+    Object.entries(eventNames).forEach(([key, title]) => {
+      const button = document.createElement('button');
+      button.type = 'button'; button.textContent = title;
+      button.setAttribute('aria-pressed', String(key === selectedMatchEvent));
+      button.onclick = () => {
+        selectedMatchEvent = key;
+        selectedMatchTechnique = moveOptions[key][0];
+        syncMatchChoices(true);
+      };
+      events.append(button);
+    });
+    const techniques = el('match-techniques');
+    techniques.replaceChildren();
+    moveOptions[selectedMatchEvent].forEach(name => {
+      const button = document.createElement('button');
+      button.type = 'button'; button.textContent = name;
+      button.setAttribute('aria-pressed', String(name === selectedMatchTechnique));
+      button.onclick = () => {
+        selectedMatchTechnique = name;
+        syncMatchChoices(true);
+      };
+      techniques.append(button);
+    });
+    const plans = el('match-keeper-plans');
+    plans.replaceChildren();
+    [['hold','Hold the line'],['read','Read the shot'],['rush','Come off the line']].forEach(([key,title]) => {
+      const button = document.createElement('button');
+      button.type='button'; button.textContent=title;
+      button.setAttribute('aria-pressed',String(selectedKeeperPlan===key));
+      button.onclick=()=>{selectedKeeperPlan=key;syncMatchChoices(false);};
+      plans.append(button);
+    });
+  }
+  function setEvent(event) {
+    selectedEvent = event;
+    selectedTechnique = moveOptions[event][0];
+    el('practice-events').querySelectorAll('[data-event]').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.event === event));
+    });
+    const choices = el('practice-techniques');
+    choices.replaceChildren();
+    moveOptions[event].forEach(technique => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = technique;
+      button.setAttribute('aria-pressed', String(technique === selectedTechnique));
+      button.onclick = () => {
+        selectedTechnique = technique;
+        choices.querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+      };
+      choices.append(button);
+    });
+    el('field-event').textContent = 'LIVE · ' + eventNames[event].toUpperCase();
+  }
+  el('practice-events').querySelectorAll('[data-event]').forEach(button => {
+    button.onclick = () => setEvent(button.dataset.event);
+  });
+  el('keeper-techniques').querySelectorAll('[data-keeper]').forEach(button => {
+    button.onclick = () => {
+      keeperPlan = button.dataset.keeper;
+      el('keeper-techniques').querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+    };
+  });
+  setEvent(selectedEvent);
   function savePractice() {
     try {
       localStorage.setItem(practiceKey, JSON.stringify(practice));
@@ -358,26 +524,64 @@
   }
   function renderPractice() {
     const { kick, player, computer, last } = practice;
-    const score = 'You ' + player + '–' + computer + ' Computer';
-    const instruction = kick === 10
-      ? (player === computer ? 'Draw' : player > computer ? 'You win' : 'Computer wins')
-      : 'Kick ' + (kick + 1) + ' of 10 · ' + (kick % 2 ? 'Pick your dive' : 'Pick your shot');
-    el('practice-score').textContent = [score, last, instruction].filter(Boolean).join(' · ');
+    const attacking = kick % 2 === 0;
+    const outcome = kick === 10 ? (player === computer ? 'Full time · Draw' : player > computer ? 'Full time · You win' : 'Full time · Rivals win') : '';
+    el('practice-you-score').textContent = player;
+    el('practice-cpu-score').textContent = computer;
+    el('practice-round').textContent = kick === 10 ? 'FULL TIME' : 'ATTEMPT ' + (kick + 1) + ' / 10 · ' + (attacking ? 'YOUR SHOT' : 'YOUR SAVE');
+    el('practice-score').textContent = [last, outcome].filter(Boolean).join(' · ');
+    el('attack-controls').hidden = !attacking;
+    el('keeper-controls').hidden = attacking;
+    el('aim-label').textContent = attacking ? 'Choose where to place it' : 'Choose where to dive';
+    el('take-action').textContent = kick === 10 ? 'Match complete' : animating ? 'Play in progress…' : attacking ? 'Run up and shoot' : 'Read the shot';
+    el('take-action').disabled = kick === 10 || animating || !practiceScene;
     el('practice-goal').hidden = kick === 10;
-    for (const button of el('practice-goal').children) button.disabled = kick === 10;
+    for (const button of el('practice-goal').children) {
+      button.disabled = kick === 10 || animating;
+      button.setAttribute('aria-pressed', String(Number(button.dataset.zone) === selectedZone));
+    }
+    if (kick < 10 && !animating) el('practice-call').textContent = attacking
+      ? 'Your turn to attack. Choose an action and pick a spot.'
+      : 'Rivals are through on goal. Set your feet and read the shot.';
   }
   goalZones.forEach((label, spot) => {
     const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.zone = spot;
     button.textContent = label;
+    button.setAttribute('aria-pressed', String(spot === selectedZone));
     button.onclick = () => {
-      practice = playPracticeKick(practice, spot);
-      savePractice();
-      renderPractice();
+      selectedZone = spot;
+      practiceScene?.selectZone(spot);
+      el('practice-goal').querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed', String(Number(item.dataset.zone) === spot)));
     };
     el('practice-goal').append(button);
   });
+  el('take-action').onclick = () => {
+    if (practice.kick >= 10 || animating || !practiceScene) return;
+    const attacking = practice.kick % 2 === 0;
+    const opponentZone = Math.floor(Math.random() * goalZones.length);
+    const shotZone = attacking ? selectedZone : opponentZone;
+    const diveZone = attacking ? opponentZone : selectedZone;
+    const goal = shotZone !== diveZone;
+    const event = attacking ? selectedEvent : ['open', 'corner', 'free-kick', 'penalty'][Math.floor(Math.random() * 4)];
+    const technique = attacking ? selectedTechnique : moveOptions[event][Math.floor(Math.random() * 3)];
+    practice = playPracticeKick(practice, selectedZone, opponentZone);
+    savePractice();
+    animating = true;
+    el('field-event').textContent = (attacking ? 'ATTACK · ' : 'RIVALS · ') + eventNames[event].toUpperCase();
+    el('practice-call').textContent = attacking
+      ? eventNames[event] + ': ' + technique.toLowerCase() + ' — make your move.'
+      : 'Rivals try a ' + technique.toLowerCase() + '. Set and react!';
+    renderPractice();
+    practiceScene.playAction({ zone: shotZone, keeperZone: diveZone, goal, event, technique, attacking, keeperPlan });
+  };
   el('practice-restart').onclick = () => {
     practice = startPractice();
+    selectedZone = 4;
+    practiceScene?.selectZone(selectedZone);
+    setEvent('open');
+    animating = false;
     savePractice();
     renderPractice();
   };

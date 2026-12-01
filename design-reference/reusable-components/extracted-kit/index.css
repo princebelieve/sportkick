@@ -1,0 +1,33 @@
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500;700&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root{
+  --navy:#0A1A2F;
+  --navy-2:#0E2440;
+  --navy-3:#132E4F;
+  --lime:#BFFF00;
+  --gold:#FFD23F;
+  --ink:#06101F;
+  --paper:#FFFFFF;
+  --muted:#9FB0C6;
+  --line:rgba(255,255,255,.14);
+  --surface:#0A1A2F;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --surface:#0A1A2F; --paper:#FFFFFF; }
+}
+*{ box-sizing:border-box; }
+html,body{ margin:0; background:var(--navy); color:white; font-family:'Space Grotesk',system-ui,-apple-system,Segoe UI,sans-serif; }
+button,input,select{ font:inherit; }
+input[type=number]::-webkit-inner-spin-button{ opacity:1; }
+.range{ accent-color:var(--lime); }
+.card{ background:var(--navy-2); border:1px solid var(--line); border-radius:20px; }
+.mono{ font-family:'JetBrains Mono',ui-monospace,monospace; }
+.lime-text{ color:var(--lime); }
+.gold-text{ color:var(--gold); }
+.dot{ width:10px; height:10px; border-radius:999px; border:1px solid rgba(255,255,255,.35); }
+.dot-on{ background:var(--lime); border-color:var(--lime); box-shadow:0 0 0 3px rgba(191,255,0,.18); }
+.zone-btn{ transition:.15s ease; }
+.zone-btn:hover{ border-color:rgba(191,255,0,.7); }

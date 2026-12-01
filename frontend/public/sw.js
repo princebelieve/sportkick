@@ -1,4 +1,4 @@
-﻿const cacheName = 'spotkick-shell-v5';
+const cacheName = 'spotkick-shell-v5';
 const shell = ['/', '/practice.mjs'];
 
 self.addEventListener('install', event => {

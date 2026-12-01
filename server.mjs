@@ -233,6 +233,7 @@ async function route(req, res) {
     '/operations/withdrawals': ['withdrawal-review.html', 'text/html'],
     '/sw.js': ['sw.js', 'text/javascript'],
     '/practice.mjs': ['practice.mjs', 'text/javascript'],
+    '/football-scene.mjs': ['football-scene.mjs', 'text/javascript'],
   }[path];
   if (Array.isArray(asset)) {
     const file = await readFile(new URL('./frontend/public/' + asset[0], import.meta.url));

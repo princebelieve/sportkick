@@ -1,5 +1,13 @@
 ﻿export function matchService({ store, transaction, record, balance, lockPlayers, mode, passColumn, HttpError }) {
 
+  const techniques = {
+    open: ['Driven shot', 'Curling finish', 'Chip the keeper'],
+    corner: ['Near-post cross', 'Far-post cross', 'Short corner'],
+    'free-kick': ['Bend over the wall', 'Low drive', 'Power strike'],
+    penalty: ['Side-foot placement', 'Power penalty', 'Panenka'],
+  };
+  const keeperPlans = new Set(['hold', 'read', 'rush']);
+
   async function requirePass(db, playerId, stake) {
     if (!stake) return;
     const player = await db.collection('players').findOne({ _id: playerId }, db.options);
@@ -70,14 +78,38 @@
       if (action !== 'pick' || !current.side || room.status !== 'active') throw new HttpError(409, 'This match is not accepting picks.');
       if (!Number.isInteger(body.spot) || body.spot < 0 || body.spot > 5) throw new HttpError(400, 'Pick a goal zone.');
       if (body.kick !== room.kicks.length || room.picks[current.side] !== undefined) return current;
-      const picks = { ...room.picks, [current.side]: body.spot };
+      const shooter = room.kicks.length % 2 ? 'away' : 'home';
+      let pick;
+      if (current.side === shooter) {
+        const event = body.event ?? 'open';
+        const technique = body.technique ?? techniques[event]?.[0];
+        if (!techniques[event]?.includes(technique)) throw new HttpError(400, 'Choose a valid football action.');
+        pick = { spot: body.spot, event, technique };
+      } else {
+        const keeperPlan = body.keeperPlan ?? 'hold';
+        if (!keeperPlans.has(keeperPlan)) throw new HttpError(400, 'Choose a valid goalkeeper action.');
+        pick = { spot: body.spot, keeperPlan };
+      }
+      const picks = { ...room.picks, [current.side]: pick };
       const kicks = room.kicks.slice();
       let storedPicks = picks;
       let winner = null;
       let status = room.status;
       if (picks.home !== undefined && picks.away !== undefined) {
-        const shooter = kicks.length % 2 ? 'away' : 'home';
-        kicks.push({ shooter, goal: picks.home !== picks.away });
+        const rawShot = picks[shooter];
+        const keeperSide = shooter === 'home' ? 'away' : 'home';
+        const rawKeeper = picks[keeperSide];
+        const shot = typeof rawShot === 'number' ? { spot: rawShot, event: 'open', technique: 'Driven shot' } : rawShot;
+        const keeper = typeof rawKeeper === 'number' ? { spot: rawKeeper, keeperPlan: 'hold' } : rawKeeper;
+        kicks.push({
+          shooter,
+          goal: shot.spot !== keeper.spot,
+          event: shot.event ?? 'open',
+          technique: shot.technique ?? 'Driven shot',
+          keeperPlan: keeper.keeperPlan ?? 'hold',
+          shotZone: shot.spot,
+          diveZone: keeper.spot,
+        });
         storedPicks = {};
       }
       if (kicks.length === 10) {
