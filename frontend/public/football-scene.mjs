@@ -1,5 +1,20 @@
-const WIDTH = 1200;
+import { goalBounds, placementBounds, goalZone, inside, zoneCenter } from './kick-geometry.mjs';
+
+﻿const WIDTH = 1200;
 const HEIGHT = 800;
+const START_BALL = { x: WIDTH * 0.41, y: HEIGHT * 0.91 };
+const CONTACT = .46;
+const ARRIVAL = .78;
+const MOTION_FRAME_COUNT = 36;
+const MOTION_COLUMNS = 6;
+const FRAME_SIZE = 256;
+
+function flightPoint(start, target, t) {
+  return {
+    x: start.x + (target.x - start.x) * t,
+    y: start.y + (target.y - start.y) * t - Math.sin(t * Math.PI) * 68,
+  };
+}
 
 function image(src) {
   return new Promise((resolve, reject) => {
@@ -10,251 +25,361 @@ function image(src) {
   });
 }
 
-function keyedSprite(bitmap, columns, cropBottom = 1) {
+function pointZone(point) {
+  return goalZone(normalizedPoint(point));
+}
+
+function zonePoint(zone) {
+  return toCanvasPoint(zoneCenter(zone));
+}
+
+function normalizedPoint(point) {
+  return { x: point.x / WIDTH, y: point.y / HEIGHT };
+}
+
+function toCanvasPoint(point, fallback) {
+  return point && Number.isFinite(point.x) && Number.isFinite(point.y)
+    ? { x: point.x * WIDTH, y: point.y * HEIGHT }
+    : fallback;
+}
+
+// Each horizontal frame keeps its full source rectangle. Only the connected
+// navy backdrop is keyed away, with a soft edge so the kit does not get clipped.
+function cutoutStrip(bitmap, columns) {
   const canvas = document.createElement('canvas');
   canvas.width = bitmap.naturalWidth;
-  canvas.height = Math.round(bitmap.naturalHeight * cropBottom);
+  canvas.height = bitmap.naturalHeight;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  const frameWidth = canvas.width / columns;
-  const frameHeight = canvas.height;
+  ctx.drawImage(bitmap, 0, 0);
   const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const { data } = pixels;
-  // The final attacker frame carries a Meta AI stamp in the bottom-right.
-  // Clear only that stamp area after cropping the frame strip.
-  if (columns === 6 && bitmap.naturalWidth > 2200) {
-    const left = Math.floor(canvas.width * 0.88);
-    const top = Math.floor(canvas.height * 0.91);
-    for (let y = top; y < canvas.height; y++) {
-      for (let x = left; x < canvas.width; x++) data[(y * canvas.width + x) * 4 + 3] = 0;
-    }
-  }
   const total = canvas.width * canvas.height;
   const seen = new Uint8Array(total);
   const queue = new Int32Array(total);
-  let head = 0;
-  let tail = 0;
-  const isBackdrop = p => {
+  let head = 0, tail = 0;
+  const backdrop = p => {
     const i = p * 4;
     const r = data[i], g = data[i + 1], b = data[i + 2];
-    return b > 22 && b < 115 && r < 74 && g < 100 && b - r > 14 && b - g > 5;
+    return b > 20 && b < 135 && r < 90 && g < 115 && b - r > 12 && b - g > 3;
   };
-  const add = p => {
-    if (p < 0 || p >= total || seen[p] || !isBackdrop(p)) return;
+  const enqueue = p => {
+    if (p < 0 || p >= total || seen[p] || !backdrop(p)) return;
     seen[p] = 1;
     queue[tail++] = p;
   };
   for (let x = 0; x < canvas.width; x++) {
-    add(x);
-    add((canvas.height - 1) * canvas.width + x);
+    enqueue(x);
+    enqueue((canvas.height - 1) * canvas.width + x);
   }
   for (let y = 1; y < canvas.height - 1; y++) {
-    add(y * canvas.width);
-    add(y * canvas.width + canvas.width - 1);
+    enqueue(y * canvas.width);
+    enqueue(y * canvas.width + canvas.width - 1);
   }
   while (head < tail) {
     const p = queue[head++];
     data[p * 4 + 3] = 0;
     const x = p % canvas.width;
-    if (x) add(p - 1);
-    if (x + 1 < canvas.width) add(p + 1);
-    add(p - canvas.width);
-    add(p + canvas.width);
+    if (x) enqueue(p - 1);
+    if (x + 1 < canvas.width) enqueue(p + 1);
+    enqueue(p - canvas.width);
+    enqueue(p + canvas.width);
   }
   ctx.putImageData(pixels, 0, 0);
-
-  const bounds = [];
-  for (let frame = 0; frame < columns; frame++) {
-    const left = Math.floor(frame * frameWidth);
-    const right = Math.ceil((frame + 1) * frameWidth);
-    let minX = right, minY = frameHeight, maxX = left, maxY = 0;
-    for (let y = 0; y < frameHeight; y += 2) {
+  const frameWidth = canvas.width / columns;
+  const bounds = Array.from({ length: columns }, (_, frame) => {
+    const left = Math.floor(frame * frameWidth), right = Math.ceil((frame + 1) * frameWidth);
+    let minX = right, minY = canvas.height, maxX = left, maxY = -1;
+    for (let y = 0; y < canvas.height; y += 2) {
       for (let x = left; x < right; x += 2) {
-        if (data[(y * canvas.width + x) * 4 + 3] > 0) {
+        if (data[(y * canvas.width + x) * 4 + 3] > 8) {
           minX = Math.min(minX, x); minY = Math.min(minY, y);
           maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
         }
       }
     }
-    bounds.push(minX <= maxX ? { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 } : null);
-  }
-  return { canvas, frameWidth, bounds };
+    return maxY >= minY ? { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 } : null;
+  });
+  return { canvas, frameWidth, frameHeight: canvas.height, columns, bounds };
 }
 
-function zonePoint(zone) {
-  const col = zone % 3;
-  const row = Math.floor(zone / 3);
-  return { x: WIDTH * [0.32, 0.5, 0.68][col], y: HEIGHT * (row ? 0.565 : 0.455) };
-}
-
-function zoneForPoint(point) {
-  const col = point.x < WIDTH * 0.415 ? 0 : point.x > WIDTH * 0.585 ? 2 : 1;
-  const row = point.y < HEIGHT * 0.51 ? 0 : 1;
-  return row * 3 + col;
-}
-
-export async function mountFootballScene(canvas, onFinish = () => {}) {
+export async function mountFootballScene(canvas, onFinish = () => {}, onInput = () => {}) {
   const ctx = canvas.getContext('2d');
   canvas.width = WIDTH;
   canvas.height = HEIGHT;
-  const base = new Image();
-  base.src = '/assets/goal_post.webp';
-  const [playerImage, keeperImage, ballImage] = await Promise.all([
-    image('/assets/image_387c96972017.webp'),
-    image('/assets/keeper.webp'),
+  const [stadium, playerImage, keeperImage, ballImage] = await Promise.all([
+    image('/assets/goal_post.webp'),
+    image('/assets/shooter-motion.webp'),
+    image('/assets/keeper-motion.webp'),
     image('/assets/football.webp'),
   ]);
-  const player = keyedSprite(playerImage, 6, 0.94);
-  const keeper = keyedSprite(keeperImage, 6);
-  const ball = keyedSprite(ballImage, 8);
-  await new Promise((resolve, reject) => {
-    if (base.complete && base.naturalWidth) return resolve();
-    base.addEventListener('load', resolve, { once: true });
-    base.addEventListener('error', reject, { once: true });
-  });
+  const ballFrames = cutoutStrip(ballImage, 8);
 
+  let inputMode = 'disabled';
+  let inputHandler = onInput;
+  let ballPosition = { ...START_BALL };
+  let gesture = null;
   let play = null;
-  let selectedZone = 4;
-  let aimPoint = zonePoint(selectedZone);
-  let aimEnabled = false;
-  let pointerDown = false;
-  let idleStart = performance.now();
   let raf = 0;
-  const drawSprite = (sprite, frame, x, baseline, height, fallbackWidth, facingLeft = false) => {
-    const index = Math.max(0, Math.min(sprite.bounds.length - 1, frame));
-    const b = sprite.bounds[index];
-    if (!b) return;
-    const width = Math.max(height * b.w / b.h, fallbackWidth ?? 0);
-    const sx = Math.floor(index * sprite.frameWidth) + b.x - Math.floor(index * sprite.frameWidth);
-    if (facingLeft) {
-      ctx.save(); ctx.translate(x, 0); ctx.scale(-1, 1);
-      ctx.drawImage(sprite.canvas, sx, b.y, b.w, b.h, -width / 2, baseline - height, width, height);
-      ctx.restore();
-    } else ctx.drawImage(sprite.canvas, sx, b.y, b.w, b.h, x - width / 2, baseline - height, width, height);
-  };
-  const drawReferee = (x, y, scale, raised) => {
-    ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
-    ctx.fillStyle = 'rgba(0,0,0,.24)'; ctx.beginPath(); ctx.ellipse(0, 4, 25, 8, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#d9a476'; ctx.beginPath(); ctx.arc(0, -92, 12, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#263b38'; ctx.fillRect(-15, -78, 30, 42);
-    ctx.fillStyle = '#d6b84e'; ctx.fillRect(-15, -78, 30, 8);
-    ctx.fillStyle = '#20282a'; ctx.fillRect(-14, -38, 28, 21);
-    ctx.strokeStyle = '#d9a476'; ctx.lineWidth = 8; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(-12, -72); ctx.lineTo(raised ? -35 : -26, raised ? -73 : -49); ctx.moveTo(12, -72); ctx.lineTo(raised ? 35 : 28, raised ? -73 : -48); ctx.stroke();
-    ctx.strokeStyle = '#e2ded0'; ctx.lineWidth = 9;
-    ctx.beginPath(); ctx.moveTo(-8, -18); ctx.lineTo(-12, 0); ctx.moveTo(8, -18); ctx.lineTo(13, 0); ctx.stroke();
+  const idleStart = performance.now();
+  let keyboardZone = null;
+
+  function frameBounds(strip, frame) {
+    return strip.bounds[Math.max(0, Math.min(strip.columns - 1, frame))];
+  }
+
+  function drawMotion(atlas, t, x, y, size, flip = false) {
+    const frame = Math.round(Math.max(0, Math.min(1, t)) * (MOTION_FRAME_COUNT - 1));
+    const sx = (frame % MOTION_COLUMNS) * FRAME_SIZE;
+    const sy = Math.floor(frame / MOTION_COLUMNS) * FRAME_SIZE;
+    ctx.save();
+    if (flip) {
+      ctx.translate(x + size, y);
+      ctx.scale(-1, 1);
+      ctx.drawImage(atlas, sx, sy, FRAME_SIZE, FRAME_SIZE, 0, 0, size, size);
+    } else {
+      ctx.drawImage(atlas, sx, sy, FRAME_SIZE, FRAME_SIZE, x, y, size, size);
+    }
     ctx.restore();
-  };
-  const drawBall = (frame, x, y, size) => {
-    const i = frame % ball.bounds.length;
-    const b = ball.bounds[i];
-    if (b) ctx.drawImage(ball.canvas, Math.floor(i * ball.frameWidth) + b.x - Math.floor(i * ball.frameWidth), b.y, b.w, b.h, x - size / 2, y - size / 2, size, size);
-  };
-  const paint = now => {
+  }
+
+  function drawBall(frame, point, size) {
+    const source = frameBounds(ballFrames, frame % ballFrames.columns);
+    if (!source) return;
+    ctx.drawImage(ballFrames.canvas, source.x, source.y, source.width, source.height,
+      point.x - size / 2, point.y - size / 2, size, size);
+  }
+
+  function goalSurface(point) {
+    return inside(normalizedPoint(point), goalBounds);
+  }
+
+  function localPoint(event) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: (event.clientX - rect.left) / rect.width * WIDTH,
+      y: (event.clientY - rect.top) / rect.height * HEIGHT,
+    };
+  }
+
+  function emitShot(target) {
+    const detail = {
+      type: 'shot', zone: pointZone(target),
+      ball: normalizedPoint(ballPosition), aim: normalizedPoint(target),
+    };
+    inputMode = 'disabled';
+    gesture = null;
+    inputHandler(detail);
+  }
+
+  function emitDive(target) {
+    const detail = { type: 'dive', zone: pointZone(target), aim: normalizedPoint(target) };
+    inputMode = 'disabled';
+    gesture = null;
+    inputHandler(detail);
+  }
+
+  function pointerDown(event) {
+    if (inputMode === 'disabled' || play || gesture || event.button !== 0) return;
+    const point = localPoint(event);
+    if (inputMode === 'shoot') {
+      const dx = point.x - ballPosition.x, dy = point.y - ballPosition.y;
+      if (Math.hypot(dx, dy) < 72 && point.y > HEIGHT * .855) {
+        gesture = { kind: 'ball', pointer: event.pointerId, offsetX: dx, offsetY: dy };
+      } else if (goalSurface(point)) {
+        gesture = { kind: 'shot-aim', pointer: event.pointerId, target: point };
+      }
+    } else if (inputMode === 'keeper' && goalSurface(point)) {
+      gesture = { kind: 'keeper-aim', pointer: event.pointerId, target: point };
+    }
+    if (gesture) {
+      canvas.setPointerCapture?.(event.pointerId);
+      event.preventDefault();
+    }
+  }
+
+  function pointerMove(event) {
+    if (!gesture || gesture.pointer !== event.pointerId || play) return;
+    const point = localPoint(event);
+    if (gesture.kind === 'ball') {
+      ballPosition = {
+        x: Math.max(WIDTH * placementBounds.left, Math.min(WIDTH * placementBounds.right, point.x - gesture.offsetX)),
+        y: Math.max(HEIGHT * placementBounds.top, Math.min(HEIGHT * placementBounds.bottom, point.y - gesture.offsetY)),
+      };
+    } else if (goalSurface(point)) gesture.target = point;
+    event.preventDefault();
+  }
+
+  function pointerUp(event) {
+    if (!gesture || gesture.pointer !== event.pointerId) return;
+    const current = gesture;
+    const point = localPoint(event);
+    if (current.kind === 'shot-aim') {
+      if (goalSurface(point)) current.target = point;
+      emitShot(current.target);
+    } else if (current.kind === 'keeper-aim') {
+      if (goalSurface(point)) current.target = point;
+      emitDive(current.target);
+    } else gesture = null;
+    event.preventDefault();
+  }
+
+  function pointerCancel(event) {
+    if (gesture?.pointer === event.pointerId) gesture = null;
+  }
+  function keyDown(event) {
+    if (inputMode === 'disabled' || play || gesture) return;
+    const steps = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 };
+    if (event.key in steps) {
+      keyboardZone = Math.max(0, Math.min(5, (keyboardZone ?? 4) + steps[event.key]));
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      const target = zonePoint(keyboardZone ?? 4);
+      if (inputMode === 'shoot') emitShot(target);
+      else emitDive(target);
+    } else return;
+    event.preventDefault();
+  }
+  canvas.addEventListener('keydown', keyDown);
+  canvas.addEventListener('lostpointercapture', pointerCancel);
+  canvas.style.touchAction = 'none';
+  canvas.addEventListener('pointerdown', pointerDown);
+  canvas.addEventListener('pointermove', pointerMove);
+  canvas.addEventListener('pointerup', pointerUp);
+  canvas.addEventListener('pointercancel', pointerCancel);
+
+  function paint(now) {
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
-    // Crop off the separate supporter strip at the bottom of the reference art;
-    // the pitch and stadium crowd remain, while players sit on the field.
-    const sourceHeight = base.naturalHeight * 0.78;
-    const sourceWidth = sourceHeight * WIDTH / HEIGHT;
-    ctx.drawImage(base, (base.naturalWidth - sourceWidth) / 2, 0, sourceWidth, sourceHeight, 0, 0, WIDTH, HEIGHT);
-    const elapsed = now - idleStart;
-    const bob = Math.sin(elapsed / 580) * 2;
-    let pFrame = 0, gFrame = 0, ballAt = null, flash = false;
-    const idleBall = { x: WIDTH * 0.51, y: HEIGHT * 0.91 };
+    const cropHeight = stadium.naturalHeight * 0.78;
+    const cropWidth = cropHeight * WIDTH / HEIGHT;
+    ctx.drawImage(stadium, (stadium.naturalWidth - cropWidth) / 2, 0, cropWidth, cropHeight, 0, 0, WIDTH, HEIGHT);
+
+    let keeperTime = 0;
+    let keeperFlip = false;
+    let ballAt = ballPosition;
+    let goalFlash = false;
+    let ballSize = 50;
+    const keeperSize = HEIGHT * .31;
+    let keeperLeft = WIDTH * .505 - keeperSize * .5;
+    let keeperTop = HEIGHT * .84 - keeperSize * .93;
+
     if (play) {
       const t = Math.min(1, (now - play.started) / play.duration);
-      const phase = t < 0.16 ? 0 : t < 0.34 ? 1 : t < 0.5 ? 2 : t < 0.76 ? 3 : 4;
-      pFrame = [0, 1, 2, 4, 5][phase];
-      const diveFrame = [5, 4, 2][(play.keeperZone ?? 4) % 3];
-      gFrame = phase < 2 ? phase : diveFrame;
-      const target = play.aim ?? zonePoint(play.zone);
-      const start = play.event === 'corner'
-        ? { x: WIDTH * (play.attacking ? 0.08 : 0.92), y: HEIGHT * 0.78 }
-        : { x: WIDTH * 0.51, y: HEIGHT * 0.91 };
-      if (t > 0.36) {
-        const flight = Math.min(1, (t - 0.36) / 0.4);
-        const eased = 1 - Math.pow(1 - flight, 2);
-        ballAt = {
-          x: start.x + (target.x - start.x) * eased,
-          y: start.y + (target.y - start.y) * eased - Math.sin(flight * Math.PI) * (play.event === 'corner' ? 175 : 105),
-          frame: Math.floor(flight * 7),
-        };
-      } else ballAt = { ...start, frame: 0 };
-      flash = t > 0.78 && t < 0.95;
-      if (t >= 1 && !play.finished) {
-        play.finished = true;
-        onFinish(play);
-        window.setTimeout(() => { if (play?.finished) play = null; }, 900);
+      const { aim: target, ball: start } = play;
+      const size = HEIGHT * .34;
+      const run = Math.min(1, t / CONTACT);
+      const contactLeft = start.x - 23 - size * .915;
+      const contactTop = start.y - size * .817;
+      const lowerEdge = HEIGHT + size * .03;
+      const fromLeft = Math.max(-size, contactLeft - size * .85);
+      const x = fromLeft + (contactLeft - fromLeft) * run;
+      const y = lowerEdge + (contactTop - lowerEdge) * run;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, (1 - t) / .15);
+      drawMotion(playerImage, t, x + Math.max(0, t - CONTACT) * 35, y, size);
+      ctx.restore();
+
+      const diveZone = play.keeperZone ?? 4;
+      const reach = toCanvasPoint(play.diveAim, zonePoint(diveZone));
+      const flight = Math.max(0, Math.min(1, (t - CONTACT) / (ARRIVAL - CONTACT)));
+      const dive = flight * flight * (3 - 2 * flight);
+      keeperTime = Math.min(1, flight * .81 + Math.max(0, t - ARRIVAL) * .95);
+      keeperFlip = reach.x < WIDTH * .505;
+      const gloveX = keeperFlip ? .025 : .975;
+      const reachLeft = reach.x - keeperSize * gloveX;
+      const reachTop = reach.y - keeperSize * .32;
+      keeperLeft += (reachLeft - keeperLeft) * dive;
+      keeperTop += (reachTop - keeperTop) * dive;
+      ballAt = flightPoint(start, target, flight);
+      ballSize -= 32 * flight;
+      if (!play.goal && t > ARRIVAL) {
+        const rebound = (t - ARRIVAL) / (1 - ARRIVAL);
+        ballAt.x += (start.x < target.x ? 85 : -85) * rebound;
+        ballAt.y += 65 * rebound;
+      }
+      goalFlash = t >= ARRIVAL;
+      if (t >= 1) {
+        const finished = play;
+        play = null;
+        ballPosition = { ...START_BALL };
+        onFinish(finished);
       }
     }
-    drawSprite(keeper, gFrame, WIDTH * 0.5, HEIGHT * 0.68, HEIGHT * 0.32, 80);
-    const playerBaseX = play?.event === 'corner' && play.attacking ? WIDTH * 0.38 : WIDTH * 0.51;
-    const run = play && play.attacking ? Math.min(1, Math.max(0, (now - play.started) / (play.duration * 0.48))) : 0;
-    const playerX = playerBaseX - (play?.attacking ? 52 * (1 - run) : 0);
-    drawSprite(player, pFrame, playerX, HEIGHT * 0.94 + bob, HEIGHT * 0.48, 100,
-      (play?.aim?.x ?? aimPoint.x) < playerBaseX);
-    drawReferee(WIDTH * 0.88, HEIGHT * 0.92, 1.15, Boolean(flash && play?.goal));
-    if (aimEnabled && !play) {
-      const origin = { x: WIDTH * 0.51, y: HEIGHT * 0.91 };
-      const target = aimPoint;
-      const control = { x: (origin.x + target.x) / 2, y: Math.min(origin.y, target.y) - 115 };
-      ctx.save();
-      ctx.strokeStyle = 'rgba(201,255,0,.92)'; ctx.lineWidth = 5; ctx.setLineDash([15, 11]);
-      ctx.beginPath(); ctx.moveTo(origin.x, origin.y); ctx.quadraticCurveTo(control.x, control.y, target.x, target.y); ctx.stroke();
+
+    // The goalkeeper stays in goal during selection; the shooter is absent until
+    // a shot is committed, then enters from below the visible field.
+    drawMotion(keeperImage, keeperTime, keeperLeft, keeperTop, keeperSize, keeperFlip);
+
+    if (!play && gesture?.kind === 'shot-aim') {
+      const target = gesture.target;
+      ctx.save(); ctx.strokeStyle = 'rgba(201,255,0,.95)'; ctx.lineWidth = 5; ctx.setLineDash([14, 10]);
+      ctx.beginPath();
+      ctx.moveTo(ballPosition.x, ballPosition.y);
+      for (let step = 1; step <= 20; step++) {
+        const point = flightPoint(ballPosition, target, step / 20);
+        ctx.lineTo(point.x, point.y);
+      }
+      ctx.stroke();
       ctx.setLineDash([]); ctx.fillStyle = '#c9ff00'; ctx.strokeStyle = '#07111b'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.arc(target.x, target.y, 17, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(target.x - 10, target.y - 27); ctx.lineTo(target.x, target.y - 40); ctx.lineTo(target.x + 10, target.y - 27); ctx.stroke();
-      ctx.restore();
-    } else if (!play) {
-      const mark = zonePoint(selectedZone);
-      ctx.save(); ctx.strokeStyle = 'rgba(201,255,0,.92)'; ctx.lineWidth = 5;
-      ctx.beginPath(); ctx.ellipse(mark.x, mark.y, 38, 26, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+      ctx.beginPath(); ctx.arc(target.x, target.y, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
+    } else if (!play && gesture?.kind === 'keeper-aim') {
+      ctx.save(); ctx.strokeStyle = '#c9ff00'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.arc(gesture.target.x, gesture.target.y, 22, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
     }
-    const point = ballAt ?? idleBall;
-    drawBall(ballAt?.frame ?? Math.floor(elapsed / 160), point.x, point.y, ballAt ? 48 - (ballAt.frame * 3) : 46);
-    if (play && flash) {
-      ctx.save(); ctx.fillStyle = 'rgba(4,12,20,.78)'; ctx.strokeStyle = play.goal ? '#c9ff00' : '#f7f1df'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.roundRect(WIDTH * 0.34, HEIGHT * 0.1, WIDTH * 0.32, 88, 18); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = play.goal ? '#c9ff00' : '#fff'; ctx.font = '900 46px system-ui'; ctx.textAlign = 'center';
-      ctx.fillText(play.goal ? 'GOAL' : 'SAVED', WIDTH * 0.5, HEIGHT * 0.1 + 58); ctx.restore();
+
+    if (!play && keyboardZone !== null && inputMode !== 'disabled' && !gesture) {
+      const point = zonePoint(keyboardZone);
+      ctx.save(); ctx.strokeStyle = '#c9ff00'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(point.x, point.y, 20, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    }
+    if (!play && inputMode === 'shoot') {
+      const pulse = 1 + Math.sin((now - idleStart) / 360) * 0.08;
+      ctx.save(); ctx.strokeStyle = 'rgba(201,255,0,.55)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(ballPosition.x, ballPosition.y, 35 * pulse, 20 * pulse, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    }
+    const spin = play ? Math.max(0, (now - play.started - play.duration * CONTACT) / 55) : 0;
+    drawBall(Math.floor(spin), ballAt, ballSize);
+
+    if (play && goalFlash) {
+      ctx.save(); ctx.fillStyle = 'rgba(4,12,20,.82)'; ctx.strokeStyle = play.goal ? '#c9ff00' : '#f7f1df'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.roundRect(WIDTH * 0.35, HEIGHT * 0.1, WIDTH * 0.3, 76, 16); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = play.goal ? '#c9ff00' : '#fff'; ctx.font = '900 42px system-ui'; ctx.textAlign = 'center';
+      ctx.fillText(play.goal ? 'GOAL' : 'SAVED', WIDTH * 0.5, HEIGHT * 0.1 + 52); ctx.restore();
     }
     raf = requestAnimationFrame(paint);
-  };
-  const aimFromPointer = event => {
-    const rect = canvas.getBoundingClientRect();
-    const x = (event.clientX - rect.left) / rect.width * WIDTH;
-    const y = (event.clientY - rect.top) / rect.height * HEIGHT;
-    aimPoint = {
-      x: Math.max(WIDTH * 0.285, Math.min(WIDTH * 0.715, x)),
-      y: Math.max(HEIGHT * 0.405, Math.min(HEIGHT * 0.59, y)),
-    };
-  };
-  const onPointerDown = event => {
-    if (!aimEnabled || play) return;
-    pointerDown = true;
-    canvas.setPointerCapture?.(event.pointerId);
-    aimFromPointer(event);
-    event.preventDefault();
-  };
-  const onPointerMove = event => { if (aimEnabled && pointerDown && !play) aimFromPointer(event); };
-  const onPointerUp = () => { pointerDown = false; };
-  canvas.style.touchAction = 'none';
-  canvas.addEventListener('pointerdown', onPointerDown);
-  canvas.addEventListener('pointermove', onPointerMove);
-  canvas.addEventListener('pointerup', onPointerUp);
-  canvas.addEventListener('pointercancel', onPointerUp);
+  }
+
   raf = requestAnimationFrame(paint);
   return {
-    selectZone(zone) { selectedZone = zone; },
-    setAimEnabled(value) { aimEnabled = Boolean(value); pointerDown = false; },
-    getAim() { return { ...aimPoint, zone: zoneForPoint(aimPoint) }; },
-    playAction(action) { aimEnabled = false; play = { ...action, started: performance.now(), duration: 2600, finished: false }; },
+    setInputMode(mode, handler = inputHandler) {
+      inputHandler = handler;
+      if (inputMode === mode) return;
+      inputMode = mode;
+      gesture = null;
+      keyboardZone = null;
+    },
+    reset() {
+      ballPosition = { ...START_BALL };
+      play = null;
+      gesture = null;
+    },
+    playAction(action) {
+      const start = toCanvasPoint(action.ball, { ...START_BALL });
+      const target = toCanvasPoint(action.aim, zonePoint(action.zone ?? 4));
+      ballPosition = start;
+      inputMode = 'disabled';
+      gesture = null;
+      play = {
+        ...action, ball: start, aim: target,
+        started: performance.now(), duration: 1550,
+      };
+    },
     destroy() {
       cancelAnimationFrame(raf);
-      canvas.removeEventListener('pointerdown', onPointerDown);
-      canvas.removeEventListener('pointermove', onPointerMove);
-      canvas.removeEventListener('pointerup', onPointerUp);
-      canvas.removeEventListener('pointercancel', onPointerUp);
+      canvas.removeEventListener('pointerdown', pointerDown);
+      canvas.removeEventListener('pointermove', pointerMove);
+      canvas.removeEventListener('pointerup', pointerUp);
+      canvas.removeEventListener('pointercancel', pointerCancel);
+      canvas.removeEventListener('lostpointercapture', pointerCancel);
+      canvas.removeEventListener('keydown', keyDown);
     },
   };
 }

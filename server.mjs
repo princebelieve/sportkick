@@ -234,6 +234,11 @@ async function route(req, res) {
     '/sw.js': ['sw.js', 'text/javascript'],
     '/practice.mjs': ['practice.mjs', 'text/javascript'],
     '/football-scene.mjs': ['football-scene.mjs', 'text/javascript'],
+    '/kick-geometry.mjs': ['kick-geometry.mjs', 'text/javascript'],
+    '/assets/goal_post.webp': ['assets/goal_post.webp', 'image/webp'],
+    '/assets/shooter-motion.webp': ['assets/shooter-motion.webp', 'image/webp'],
+    '/assets/keeper-motion.webp': ['assets/keeper-motion.webp', 'image/webp'],
+    '/assets/football.webp': ['assets/football.webp', 'image/webp'],
   }[path];
   if (Array.isArray(asset)) {
     const file = await readFile(new URL('./frontend/public/' + asset[0], import.meta.url));

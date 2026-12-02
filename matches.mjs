@@ -1,4 +1,6 @@
-﻿export function matchService({ store, transaction, record, balance, lockPlayers, mode, passColumn, HttpError }) {
+import { goalBounds, placementBounds, inside, goalZone, resolveKick } from './frontend/public/kick-geometry.mjs';
+
+﻿﻿export function matchService({ store, transaction, record, balance, lockPlayers, mode, passColumn, HttpError }) {
 
   const techniques = {
     open: ['Driven shot', 'Curling finish', 'Chip the keeper'],
@@ -84,11 +86,23 @@
         const event = body.event ?? 'open';
         const technique = body.technique ?? techniques[event]?.[0];
         if (!techniques[event]?.includes(technique)) throw new HttpError(400, 'Choose a valid football action.');
-        pick = { spot: body.spot, event, technique };
+        const { aim, ball } = body;
+        if (aim !== undefined || ball !== undefined) {
+          if (!inside(aim, goalBounds) || !inside(ball, placementBounds) || goalZone(aim) !== body.spot) {
+            throw new HttpError(400, 'Choose a position on the pitch and aim inside the goal.');
+          }
+        }
+        pick = { spot: body.spot, event, technique, ...(aim && {
+          aim: { x: aim.x, y: aim.y }, ball: { x: ball.x, y: ball.y },
+        }) };
       } else {
         const keeperPlan = body.keeperPlan ?? 'hold';
         if (!keeperPlans.has(keeperPlan)) throw new HttpError(400, 'Choose a valid goalkeeper action.');
-        pick = { spot: body.spot, keeperPlan };
+        const { aim } = body;
+        if (aim !== undefined && (!inside(aim, goalBounds) || goalZone(aim) !== body.spot)) {
+          throw new HttpError(400, 'Choose where the goalkeeper should dive.');
+        }
+        pick = { spot: body.spot, keeperPlan, ...(aim && { aim: { x: aim.x, y: aim.y } }) };
       }
       const picks = { ...room.picks, [current.side]: pick };
       const kicks = room.kicks.slice();
@@ -103,12 +117,14 @@
         const keeper = typeof rawKeeper === 'number' ? { spot: rawKeeper, keeperPlan: 'hold' } : rawKeeper;
         kicks.push({
           shooter,
-          goal: shot.spot !== keeper.spot,
+          goal: resolveKick(shot, keeper),
           event: shot.event ?? 'open',
           technique: shot.technique ?? 'Driven shot',
           keeperPlan: keeper.keeperPlan ?? 'hold',
           shotZone: shot.spot,
           diveZone: keeper.spot,
+          ...(shot.aim && { aim: shot.aim, ball: shot.ball }),
+          ...(keeper.aim && { diveAim: keeper.aim }),
         });
         storedPicks = {};
       }

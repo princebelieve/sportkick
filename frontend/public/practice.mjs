@@ -4,10 +4,9 @@ export function startPractice() {
   return { kick: 0, player: 0, computer: 0, last: '' };
 }
 
-export function playPracticeKick(state, zone, opponentZone = Math.floor(Math.random() * goalZones.length)) {
+export function playPracticeKick(state, zone, opponentZone = Math.floor(Math.random() * goalZones.length), goal = zone !== opponentZone) {
   if (state.kick >= 10 || !Number.isInteger(zone) || !goalZones[zone]) return state;
   const playerShoots = state.kick % 2 === 0;
-  const goal = zone !== opponentZone;
   return {
     kick: state.kick + 1,
     player: state.player + Number(playerShoots && goal),
