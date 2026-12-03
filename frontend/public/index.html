@@ -44,6 +44,14 @@
       #practice .scene-topbar button,#arena .scene-topbar button{min-height:30px;padding:3px 10px}
       #practice .aim-hint,#arena .aim-hint{font-size:.65rem}
     }
+    @media(max-width:600px) and (orientation:portrait){
+      body[data-scene="practice"] main,body[data-scene="friend"] main{width:100%;margin:0}
+      #practice,#arena{padding:4px;border-radius:0}
+      #practice .field-shell,#arena .field-shell{width:100%}
+      #practice .field-shell canvas,#arena .field-shell canvas{aspect-ratio:5/4}
+      #practice .scene-topbar,#arena .scene-topbar{gap:6px}
+      #practice .scene-topbar .eyebrow,#arena .scene-topbar .eyebrow{text-align:right;letter-spacing:.06em}
+    }
     body[data-scene="title"],body[data-scene="hub"]{
       background:linear-gradient(90deg,#04100df5,#071811a6 52%,#05100a26),
         linear-gradient(0deg,#040b09e8,transparent 75%),url('/assets/wide-stadium.png') center 58%/cover fixed,#081610;

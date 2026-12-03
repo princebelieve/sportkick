@@ -219,7 +219,7 @@ async function route(req, res) {
   }
   if (req.method === 'OPTIONS') { res.writeHead(204).end(); return; }
   if (req.method === 'GET' && path === '/health') {
-    if (client && paystack) await readyDatabase();
+    if (client) await readyDatabase();
     writeJson(res, 200, { ok: true });
     return;
   }
@@ -248,7 +248,10 @@ async function route(req, res) {
     return;
   }
   if (!path.startsWith('/api/')) throw new HttpError(404, 'Page not found.');
-  if (!client || !paystack) throw new HttpError(503, 'Online play and payments aren’t configured. Offline practice is available.');
+  if (!client) throw new HttpError(503, 'The player database is not configured. Offline practice is available.');
+  const paymentRoute = path.startsWith('/api/paystack/') || path.startsWith('/api/bank/') ||
+    ['/api/checkout', '/api/refresh', '/api/withdraw', '/api/operations/withdrawals'].includes(path);
+  if (paymentRoute && !paystack) throw new HttpError(503, 'Payments are not configured.');
   await readyDatabase();
   if (req.method === 'POST' && path === '/api/paystack/transfer-approval') {
     const body = parse(await readBody(req));
@@ -320,6 +323,9 @@ async function route(req, res) {
   const player = await getPlayer(req);
   const matchRoute = path.match(/^\/api\/match\/(create|view|join|cancel|pick)$/);
   if (req.method === 'POST' && matchRoute) {
+    if (!paystack && ['create', 'join'].includes(matchRoute[1]) && Number(body.stake) > 0) {
+      throw new HttpError(503, 'Staked matches require payments to be configured. Free matches are available.');
+    }
     writeJson(res, 200, await match(matchRoute[1], player, body));
     return;
   }

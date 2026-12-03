@@ -297,7 +297,7 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
     let goalFlash = false;
     let holdingBall = false;
     let ballSize = 50;
-    const keeperSize = HEIGHT * .31;
+    const keeperSize = HEIGHT * .37;
     const ready = toCanvasPoint(readyGloves);
     let keeperLeft = ready.x - keeperSize * .50;
     let keeperTop = ready.y - keeperSize * .55;
