@@ -37,47 +37,65 @@ export function resolveKick(shot, keeper) {
 }
 
 export const kickTimeline = Object.freeze({ contact: .46, arrival: .78, duration: 2700 });
-const readyGloves = { x: .505, y: .66 };
+export const readyGloves = { x: .505, y: .66 };
 const reachTime = .275;
+const groundAimY = .79;
+const grassBallY = .825;
+
+export function isGroundShot(aim) {
+  return aim.y >= groundAimY && aim.y <= goalBounds.bottom;
+}
+
+export function kickArrival(aim) {
+  return aim && isGroundShot(aim) ? .92 : kickTimeline.arrival;
+}
+
+export function isStandingReach(aim) {
+  return Math.abs(aim.x - readyGloves.x) <= .07 && Math.abs(aim.y - readyGloves.y) <= .07;
+}
 
 export function ballAtPhase(start, target, phase) {
-  const { contact, arrival } = kickTimeline;
+  const { contact } = kickTimeline;
+  const arrival = kickArrival(target);
+  const grounded = isGroundShot(target);
   const progress = Math.max(0, Math.min(1, (phase - contact) / (arrival - contact)));
   return {
     x: start.x + (target.x - start.x) * progress,
-    y: start.y + (target.y - start.y) * progress - Math.sin(progress * Math.PI) * .085,
+    y: start.y + ((grounded ? grassBallY : target.y) - start.y) * progress
+      - (grounded ? 0 : Math.sin(progress * Math.PI) * .085),
   };
 }
 
-export function diveProgress(diveAt, phase) {
-  const progress = Math.max(0, Math.min(1, (phase - Math.max(kickTimeline.contact, diveAt)) / reachTime));
+export function diveProgress(diveAt, phase, force = 1) {
+  const progress = Math.max(0, Math.min(1, (phase - Math.max(kickTimeline.contact, diveAt)) / (reachTime * (1.35 - .35 * force))));
   return progress * progress * (3 - 2 * progress);
 }
 
-export function glovesAtPhase(target, diveAt, phase) {
-  const progress = diveProgress(diveAt, phase);
+export function glovesAtPhase(target, diveAt, phase, force = 1) {
+  if (isStandingReach(target)) return { ...readyGloves };
+  const progress = diveProgress(diveAt, phase, force) * force;
   return {
     x: readyGloves.x + (target.x - readyGloves.x) * progress,
-    y: readyGloves.y + (target.y - readyGloves.y) * progress,
+    y: readyGloves.y + ((isGroundShot(target) ? grassBallY : target.y) - readyGloves.y) * progress,
   };
 }
 
 export function simulateKick(shot, keeper) {
-  const { arrival } = kickTimeline;
   const target = shot.aim ?? zoneCenter(shot.spot);
+  const arrival = kickArrival(target);
   const start = shot.ball ?? { x: .41, y: .91 };
   const dive = keeper.aim ?? zoneCenter(keeper.spot ?? 4);
   const diveAt = keeper.diveAt ?? Infinity;
   const boundary = kickOutcome({ aim: target }, { aim: dive });
   // Sweep the relative ball position through the glove volume during the last
   // part of the flight. Sample at a fixed rate independent of the display.
-  const depthStart = .742;
+  const depthStart = arrival - .038;
   const radius = { x: .070, y: .091 };
   const delta = .002;
   let near = null;
   function relative(phase) {
     const ball = ballAtPhase(start, target, phase);
-    const glove = glovesAtPhase(dive, diveAt, phase);
+    const glove = glovesAtPhase(dive, diveAt, phase, keeper.force);
     return { x: (ball.x - glove.x) / radius.x, y: (ball.y - glove.y) / radius.y };
   }
   let previous = relative(depthStart);

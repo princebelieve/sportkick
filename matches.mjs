@@ -1,4 +1,4 @@
-import { goalBounds, shotBounds, placementBounds, inside, goalZone, kickOutcome, simulateKick, kickTimeline } from './frontend/public/kick-geometry.mjs';
+import { goalBounds, shotBounds, placementBounds, inside, goalZone, kickOutcome, simulateKick, kickTimeline, kickArrival } from './frontend/public/kick-geometry.mjs';
 
 export function matchService({ store, transaction, record, balance, lockPlayers, mode, passColumn, HttpError, now = Date.now }) {
 
@@ -62,7 +62,7 @@ export function matchService({ store, transaction, record, balance, lockPlayers,
     if (action === 'view') {
       const room = await store.collection('matches').findOne(filter);
       if (!room) throw new HttpError(404, 'Match not found.');
-      const arrivalAt = room.liveShot && room.liveShot.startsAt + kickTimeline.duration * kickTimeline.arrival;
+      const arrivalAt = room.liveShot && room.liveShot.startsAt + kickTimeline.duration * kickArrival(room.liveShot.shot.aim);
       if (!arrivalAt || now() < arrivalAt || !view(room, player.id).side) return view(room, player.id);
     }
     return transaction(async db => {
@@ -85,7 +85,7 @@ export function matchService({ store, transaction, record, balance, lockPlayers,
         await db.collection('matches').updateOne(filter, { $set: { status: 'cancelled' } }, db.options);
         return view({ ...room, status: 'cancelled' }, player.id);
       }
-      if (room.liveShot && current.side && now() >= room.liveShot.startsAt + kickTimeline.duration * kickTimeline.arrival) {
+      if (room.liveShot && current.side && now() >= room.liveShot.startsAt + kickTimeline.duration * kickArrival(room.liveShot.shot.aim)) {
         return completeTimedKick(db, filter, room, player.id);
       }
       if (action === 'view') return current;
@@ -110,11 +110,14 @@ export function matchService({ store, transaction, record, balance, lockPlayers,
       } else {
         const keeperPlan = body.keeperPlan ?? 'hold';
         if (!keeperPlans.has(keeperPlan)) throw new HttpError(400, 'Choose a valid goalkeeper action.');
-        const { aim } = body;
+        const { aim, force } = body;
+        if (force !== undefined && (!aim || !Number.isFinite(force) || force < .4 || force > 1)) {
+          throw new HttpError(400, "Choose a valid dive force.");
+        }
         if (aim !== undefined && (!inside(aim, goalBounds) || goalZone(aim) !== body.spot)) {
           throw new HttpError(400, 'Choose where the goalkeeper should dive.');
         }
-        pick = { spot: body.spot, keeperPlan, ...(aim && { aim: { x: aim.x, y: aim.y } }) };
+        pick = { spot: body.spot, keeperPlan, ...(aim && { aim: { x: aim.x, y: aim.y } }), ...(force !== undefined && { force }) };
       }
       if (room.liveShot) {
         if (current.side === shooter || room.liveShot.keeper) return current;
@@ -168,7 +171,8 @@ export function matchService({ store, transaction, record, balance, lockPlayers,
       ...result, shooter, goal: result.outcome === 'goal', shotZone: shot.spot,
       diveZone: dive.spot, aim: shot.aim, ball: shot.ball,
       ...(dive.aim && { diveAim: dive.aim }),
-      ...(dive.diveAt !== undefined && { diveAt: dive.diveAt }), startsAt,
+      ...(dive.diveAt !== undefined && { diveAt: dive.diveAt }),
+      ...(dive.force !== undefined && { diveForce: dive.force }), startsAt,
     }];
     return saveKicks(db, filter, room, kicks, {}, playerId);
   }

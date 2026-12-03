@@ -1,4 +1,4 @@
-const cacheName = 'spotkick-shell-v14';
+const cacheName = 'spotkick-shell-v18';
 const shell = ['/', '/practice.mjs', '/football-scene.mjs', '/kick-geometry.mjs',
   '/assets/wide-stadium.png', '/assets/shooter-motion.webp', '/assets/keeper-motion.webp', '/assets/football.webp'];
 

@@ -26,9 +26,9 @@
     @media(max-width:700px){.hub-actions{grid-template-columns:1fr}.hub-actions button{min-height:76px}.control-grid{grid-template-columns:1fr}.game-panel .field-shell canvas,.online-stage .field-shell canvas{max-height:48vh}.scene-topbar{position:sticky;top:0;z-index:4;background:#07111bee;padding:5px 0}.scoreboard .round{max-width:95px}}
     @media(max-width:560px){main{width:min(100% - 14px,1040px);margin:10px auto 36px}.game-heading{align-items:flex-start}.game-heading .secondary{padding-inline:10px}.scoreboard{gap:10px;padding:8px}.scoreboard .round{max-width:80px;font-size:.62rem}.event-picks{grid-template-columns:repeat(2,minmax(0,1fr))}.field-shell canvas{aspect-ratio:1.2/1}.field-tag{font-size:.58rem;padding:6px 8px}.zone-picks{gap:6px}.zone-picks button{padding:8px 3px;font-size:.69rem}}
     @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
-    body[data-scene="practice"] main,body[data-scene="friend"] main{width:min(calc(100% - 16px),1040px);margin:8px auto}
-    #practice,#arena{--pitch-height:calc(100dvh - 235px);padding:clamp(8px,1.5vw,16px);margin-top:0}
-    #practice .field-shell,#arena .field-shell{width:min(100%,calc(var(--pitch-height) * 1.5));margin:0 auto}
+    body[data-scene="practice"] main,body[data-scene="friend"] main{width:calc(100% - 12px);margin:6px auto}
+    #practice,#arena{--pitch-height:calc(100dvh - 140px);padding:clamp(8px,1.5vw,16px);margin-top:0}
+    #practice .game-heading,#practice .field-topline,#arena .field-topline{display:none} #practice .field-shell,#arena .field-shell{width:min(100%,calc(var(--pitch-height) * 1.5));margin:0 auto}
     #practice .field-shell canvas,#arena .field-shell canvas{width:100%;height:auto;max-height:none;aspect-ratio:3/2}
     #practice .scene-topbar,#arena .scene-topbar{position:static;margin-bottom:6px;background:none}
     #practice .scoreboard,#arena .scoreboard{min-height:38px;margin-bottom:6px;padding:2px 8px}
@@ -38,33 +38,77 @@
     #practice .callout,#arena .callout{margin:4px 0;min-height:0;text-align:center;color:var(--lime)}
     #practice .score-note{text-align:center;margin:2px 0}
     @media(orientation:landscape) and (max-height:560px){
-      #practice,#arena{--pitch-height:max(110px,calc(100dvh - 184px));padding:6px}
+      #practice,#arena{--pitch-height:max(150px,calc(100dvh - 103px));padding:6px}
       #practice .game-heading,#practice .field-topline,#arena .field-topline{display:none}
       #practice .scene-topbar button,#arena .scene-topbar button{min-height:30px;padding:3px 10px}
       #practice .aim-hint,#arena .aim-hint{font-size:.65rem}
     }
+    body[data-scene="title"],body[data-scene="hub"]{
+      background:linear-gradient(90deg,#04100df5,#071811a6 52%,#05100a26),
+        linear-gradient(0deg,#040b09e8,transparent 75%),url('/assets/wide-stadium.png') center 58%/cover fixed,#081610;
+    }
+    body[data-scene="title"] main,body[data-scene="hub"] main{
+      width:min(100% - 36px,1200px);margin:0 auto;padding-block:clamp(12px,3dvh,30px);
+    }
+    #status:empty,body[data-scene="title"] #status{display:none}
+    .title-screen{
+      min-height:calc(100dvh - 2 * clamp(12px,3dvh,30px));
+      display:grid;grid-template-rows:1fr auto;justify-items:center;text-align:center;gap:16px;
+    }
+    .title-lockup{align-self:center;display:grid;justify-items:center;gap:clamp(16px,5dvh,44px)}
+    .title-lockup h1{
+      font-size:clamp(3.1rem,min(16vw,32dvh),12rem);font-weight:1000;line-height:.88;
+      font-style:italic;letter-spacing:-.085em;padding-inline:.04em .13em;text-shadow:0 8px 44px #000b;
+    }
+    .title-lockup h1 span{color:var(--lime)}
+    #start-game{min-width:190px;padding:13px 28px;text-transform:uppercase;letter-spacing:.1em}
+    .title-credit{color:var(--paper);font-size:.8rem;text-underline-offset:.24em}
+    .brand-button{background:none;padding:4px 10px 4px 0;color:var(--paper);font-weight:950;font-style:italic;font-size:1.55rem;letter-spacing:-.06em}
+    #hub{min-height:calc(100dvh - 110px);gap:14px;max-width:640px;padding-block:15px}
+    #hub h2{font-size:clamp(2.5rem,8vw,5rem);line-height:1;font-weight:950;font-style:italic;outline:none}
+    #hub .hub-actions{margin:0;gap:10px}
+    #hub .hub-actions button{
+      min-height:72px;padding:12px 15px;border:1px solid #a4cab75c;border-inline-start:3px solid var(--lime);
+      background:#081811ed;color:var(--paper);border-radius:4px;
+    }
+    #hub .hub-actions button span{margin-top:4px;color:#d0e0d8;opacity:1}
+    #hub .hub-actions button:hover,#hub .hub-actions button:focus-visible{background:#244127}
+    #wallet-tab{justify-self:start}
+    @media(max-width:700px) and (orientation:portrait){#hub .hub-actions{grid-template-columns:1fr}}
+    @media(max-height:450px) and (orientation:landscape){
+      #hub{min-height:auto;gap:8px;padding-block:8px}
+      #hub h2{font-size:2.1rem}
+      #hub .hub-actions button{min-height:48px;padding-block:5px}
+      #hub .hub-actions button span{margin-top:0}
+    }
   </style>
 </head>
-<body>
+<body data-scene="title">
 <main>
-  <header id="site-header">
+  <section id="title" class="title-screen" aria-labelledby="game-title">
+    <div class="title-lockup">
+      <h1 id="game-title">SPOT<span>KICK</span></h1>
+      <button id="start-game" type="button" aria-controls="hub">Start game</button>
+    </div>
+    <a class="title-credit" href="https://sbi.globalcreest.com/" target="_blank" rel="noopener noreferrer">S. B. Ibhadode Technologies</a>
+    <noscript>Enable JavaScript to play SpotKick.</noscript>
+  </section>
+  <header id="site-header" hidden>
     <div class="brand-mark">
-      <h1>SPOT<span>KICK</span></h1>
-      <p class="publisher">A product of <a href="https://sbi.globalcreest.com/" target="_blank" rel="noopener noreferrer">S. B. Ibhadode Technologies</a></p>
+      <button id="return-to-title" class="brand-button" type="button" aria-label="SpotKick title screen">SPOT<span>KICK</span></button>
     </div>
     <button id="logout" class="secondary" hidden>Sign out</button>
   </header>
   <p id="status" role="status" aria-live="polite"></p>
-  <section id="hub" class="hub-screen">
-    <p class="eyebrow">Floodlights on · SpotKick</p><h2>Every shot has a story.</h2>
-    <p>Step onto the pitch for training, challenge a friend, or manage your player wallet.</p>
+  <section id="hub" class="hub-screen" hidden aria-labelledby="play-heading">
+    <h2 id="play-heading" tabindex="-1">Play</h2>
     <div class="hub-actions">
-      <button id="practice-tab">Kick off training<span>Take five shots against the keeper</span></button>
+      <button id="practice-tab">Shooting practice<span>Take five shots against the keeper</span></button>
       <button id="keeper-training-tab">Goalkeeper practice<span>Face five shots from different angles</span></button>
       <button id="computer-tab">Play the computer<span>Take turns shooting and saving</span></button>
       <button id="online-tab">Challenge a friend<span>Create or join a private match</span></button>
-      <button id="wallet-tab">Player wallet<span>Balance, deposits and withdrawals</span></button>
-    </div>
+      </div>
+    <button id="wallet-tab" class="secondary" type="button">Player wallet</button>
   </section>
   <section id="practice" class="game-panel" hidden>
     <div class="scene-topbar"><button class="secondary" data-home>Back</button><strong id="solo-title">Shooting practice</strong><span id="practice-round" class="eyebrow">ATTEMPT 1 / 10</span></div>
@@ -184,7 +228,7 @@
   let friendSceneFailed = false;
   function show(message) { el('status').textContent = message; }
   function showScene(scene) {
-    for (const id of ['hub','practice','account','challenge-setup','challenge-lobby']) el(id).hidden = id !== scene;
+    for (const id of ['title','hub','practice','account','challenge-setup','challenge-lobby']) el(id).hidden = id !== scene;
     el('wallet').hidden = !['friend','result','wallet'].includes(scene);
     el('wallet-topbar').hidden = scene !== 'wallet';
     el('arena').hidden = scene !== 'friend';
@@ -216,8 +260,8 @@
     if (busy || friendAnimating || room?.status !== 'active' || room.ownPick !== null) return;
     perform(async () => {
       try {
-        const { zone, aim, ball } = detail;
-        await changeMatch('pick', { spot: zone, kick: room.kicks.length, aim, ball });
+        const { zone, aim, ball, force } = detail;
+        await changeMatch('pick', { spot: zone, kick: room.kicks.length, aim, ball, force });
       } finally {
         if (activeMode === 'friend') renderMatch();
       }
@@ -377,14 +421,14 @@
         const canAct = Boolean(friendScene) && !friendAnimating && room.ownPick === null && (shooting ? !live : Boolean(live && !live.diveLocked));
         el('match-aim-hint').hidden = !canAct;
         el('match-aim-hint').textContent = shooting
-          ? 'Drag the ball. Tap or hold and release to shoot.'
-          : 'Tap where you want the keeper to dive.';
+          ? 'Swipe or tap to shoot. Aim at the base for a ground shot.'
+          : 'Tap to dive. Swipe faster for more reach.';
         if (live && friendScene) friendScene.showLiveKick(live, canAct && !shooting);
         else friendScene?.setInputMode(canAct ? 'shoot' : 'disabled');
         el('match-call').textContent = friendSceneFailed ? 'The pitch could not load. Reload to try again.'
           : !friendScene ? 'Loading the pitch…' : friendAnimating ? 'Playing the kick…'
           : room.ownPick !== null ? 'Choice locked. Waiting for your friend.'
-          : live ? (shooting ? 'Shot in flight' : live.diveLocked ? 'Dive committed' : 'Tap to dive')
+          : live ? (shooting ? 'Shot in flight' : live.diveLocked ? 'Dive committed' : 'Tap or swipe to dive')
           : shooting ? 'Aim and shoot' : 'Get ready to dive';
       }
     }
@@ -407,6 +451,7 @@
       technique: kick.technique ?? 'Driven shot',
       keeperPlan: kick.keeperPlan ?? 'hold',
       diveAt: kick.diveAt,
+      diveForce: kick.diveForce,
       impactPhase: kick.impactPhase,
       goal: kick.goal,
       attacking,
@@ -578,8 +623,8 @@
     practiceScene?.setInputMode(!done && !animating && attacking ? 'shoot' : 'disabled');
     el('practice-aim-hint').hidden = !practiceScene || done || (animating && attacking);
     el('practice-aim-hint').textContent = attacking
-      ? 'Drag the ball. Tap or hold and release to shoot.'
-      : keepingDrill ? 'Tap the target as the ball leaves the boot.' : 'Tap where you want to dive before the shot reaches you.';
+      ? 'Swipe or tap to shoot. Aim at the base for a ground shot.'
+      : keepingDrill ? 'Tap or swipe toward the shot. Faster swipes reach farther.' : 'Tap or swipe to your dive target.';
     el('practice-call').textContent = !practiceScene ? 'Loading the pitch…'
       : done ? 'Full time' : attacking ? animating ? 'Playing the kick…' : 'Your turn · Shoot' : 'Get ready to dive';
     el('practice-restart').hidden = !done;
@@ -608,10 +653,10 @@
       : activeMode !== 'computer' || practice.kick >= 10 || practice.kick % 2 !== 1)) return;
     const aim = drill ? keepingDrillShots[keeperTraining.kick] : computerShot();
     animating = true;
-    el('practice-call').textContent = 'Tap to dive';
+    el('practice-call').textContent = 'Tap or swipe to dive';
     practiceScene.playAction({
       aim, zone: goalZone(aim), soloSide: 'computer', showTarget: drill,
-      chooseDive: (diveAim, diveAt) => simulateKick({ aim }, { aim: diveAim, diveAt }),
+      chooseDive: (diveAim, diveAt, force) => simulateKick({ aim }, { aim: diveAim, diveAt, force }),
     });
   }
 
@@ -683,6 +728,15 @@
     if (mode === 'wallet') panel(null);
     perform(openOnline);
   }
+  el('start-game').onclick = () => {
+    showScene('hub');
+    el('play-heading').focus();
+  };
+  el('return-to-title').onclick = () => {
+    show('');
+    showScene('title');
+    el('start-game').focus();
+  };
   el('practice-tab').onclick = () => selectMode('training');
   el('keeper-training-tab').onclick = () => selectMode('keeper-training');
   el('computer-tab').onclick = () => selectMode('computer');
@@ -709,7 +763,7 @@
   });
   if (matchId) activeMode = 'friend';
   if (pendingCheckout) activeMode = 'wallet';
-  showScene('hub');
+  showScene(matchId || pendingCheckout ? 'hub' : 'title');
   if (matchId || pendingCheckout) perform(openOnline);
   renderPractice();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
