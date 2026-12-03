@@ -1,6 +1,6 @@
-const cacheName = 'spotkick-shell-v18';
+const cacheName = 'spotkick-shell-v19';
 const shell = ['/', '/practice.mjs', '/football-scene.mjs', '/kick-geometry.mjs',
-  '/assets/wide-stadium.png', '/assets/shooter-motion.webp', '/assets/keeper-motion.webp', '/assets/football.webp'];
+  '/assets/WhatsApp%20Image%202026-12-03%20at%2012.43.12%20AM.jpeg', '/assets/wide-stadium.png', '/assets/shooter-motion.webp', '/assets/keeper-motion.webp', '/assets/football.webp'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(shell)));

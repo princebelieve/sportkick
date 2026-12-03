@@ -5,6 +5,7 @@
   <title>SpotKick by S. B. Ibhadode Technologies</title>
   <meta name="description" content="SpotKick is a two-player penalty shootout game by S. B. Ibhadode Technologies. Practice solo or challenge a friend.">
   <meta name="author" content="S. B. Ibhadode Technologies">
+  <link rel="preload" as="image" href="/assets/WhatsApp%20Image%202026-12-03%20at%2012.43.12%20AM.jpeg">
   <style>
     :root{color-scheme:dark;--night:#07111b;--panel:#101f2b;--panel2:#192c38;--lime:#c9ff00;--gold:#f1c95b;--paper:#f7f3e8;--muted:#a9b8bc;--line:#40545b}
     *{box-sizing:border-box}body{margin:0;color:var(--paper);background:radial-gradient(ellipse at 50% -30%,#2b4450 0,var(--night) 64%);font:500 16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -51,18 +52,66 @@
       width:min(100% - 36px,1200px);margin:0 auto;padding-block:clamp(12px,3dvh,30px);
     }
     #status:empty,body[data-scene="title"] #status{display:none}
+    body[data-scene="startup"]{background:#06152b}
+    body[data-scene="startup"] main{width:100%;margin:0}
+    .startup-screen,.title-screen{margin:0;border:0;border-radius:0;box-shadow:none;background:none;padding:0}
+    .startup-screen{
+      min-height:100dvh;display:grid;place-items:center;padding:18px;
+      background:radial-gradient(ellipse at center,#123769,#06152b 64%);
+      text-align:center;
+    }
+    .startup-lockup{display:grid;justify-items:center;gap:16px;animation:startup-in .32s ease-out both}
+    .startup-lockup strong{font-size:clamp(.94rem,3.7vw,1.4rem);letter-spacing:.02em}
+    .startup-mark{
+      width:clamp(104px,24vw,156px);aspect-ratio:280/216;border-radius:12px;
+      background:#fafafa url('/assets/WhatsApp%20Image%202026-12-03%20at%2012.43.12%20AM.jpeg') 15.25% 1%/385.714% 333.333% no-repeat;
+      box-shadow:0 14px 42px #02091599;
+    }
     .title-screen{
       min-height:calc(100dvh - 2 * clamp(12px,3dvh,30px));
-      display:grid;grid-template-rows:1fr auto;justify-items:center;text-align:center;gap:16px;
+      display:grid;grid-template-columns:minmax(0,1fr);align-content:center;justify-items:center;text-align:center;
+      gap:clamp(12px,2.4dvh,24px);
+      animation:startup-in .35s ease-out both;
     }
-    .title-lockup{align-self:center;display:grid;justify-items:center;gap:clamp(16px,5dvh,44px)}
-    .title-lockup h1{
-      font-size:clamp(3.1rem,min(16vw,32dvh),12rem);font-weight:1000;line-height:.88;
+    .title-art{
+      width:min(100%,90dvh,850px);aspect-ratio:3/2;
+      position:relative;isolation:isolate;overflow:hidden;border-radius:10px;
+      background:linear-gradient(0deg,#06150daa,transparent 35%),url('/assets/wide-stadium.png') center/100% 100%;
+      box-shadow:0 20px 55px #000a;
+    }
+    .title-art span{position:absolute;display:block;aspect-ratio:1}
+    .title-keeper{
+      width:19%;left:42%;top:31%;
+      background:url('/assets/keeper-motion.webp') 0 0/600% 600%;
+    }
+    .title-striker{
+      width:44%;left:7%;top:28%;
+      background:url('/assets/shooter-motion.webp') 0 0/600% 600%;
+      filter:drop-shadow(3px 8px 5px #07120eb3);
+    }
+    .title-ball{
+      width:6.5%;left:45%;top:74%;border-radius:50%;
+      background:url('/assets/football.webp') 1.82% 58.9%/894% 341%;
+      box-shadow:0 6px 9px #0008;
+    }
+    .title-screen h1{
+      font-size:clamp(2.75rem,min(14vw,17dvh),7.5rem);font-weight:1000;line-height:.9;
       font-style:italic;letter-spacing:-.085em;padding-inline:.04em .13em;text-shadow:0 8px 44px #000b;
     }
-    .title-lockup h1 span{color:var(--lime)}
-    #start-game{min-width:190px;padding:13px 28px;text-transform:uppercase;letter-spacing:.1em}
-    .title-credit{color:var(--paper);font-size:.8rem;text-underline-offset:.24em}
+    .title-screen h1 span{color:var(--lime)}
+    #start-game{
+      min-height:54px;width:min(100%,280px);padding:12px 26px;
+      text-transform:uppercase;letter-spacing:.12em;font-weight:950;
+      background:var(--lime);color:#121b04;box-shadow:0 9px 24px #131e0b88;
+    }
+    @keyframes startup-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+    @media(prefers-reduced-motion:reduce){.startup-lockup,.title-screen{animation:none}}
+    @media(orientation:landscape) and (max-height:540px){
+      .title-screen{grid-template-columns:min(52vw,86dvh) auto;align-content:center;align-items:center}
+      .title-art{width:100%;grid-row:span 2}
+      .title-screen h1{align-self:end}
+      #start-game{align-self:start}
+    }
     .brand-button{background:none;padding:4px 10px 4px 0;color:var(--paper);font-weight:950;font-style:italic;font-size:1.55rem;letter-spacing:-.06em}
     #hub{min-height:calc(100dvh - 110px);gap:14px;max-width:640px;padding-block:15px}
     #hub h2{font-size:clamp(2.5rem,8vw,5rem);line-height:1;font-weight:950;font-style:italic;outline:none}
@@ -83,15 +132,23 @@
     }
   </style>
 </head>
-<body data-scene="title">
+<body data-scene="startup">
 <main>
-  <section id="title" class="title-screen" aria-labelledby="game-title">
-    <div class="title-lockup">
-      <h1 id="game-title">SPOT<span>KICK</span></h1>
-      <button id="start-game" type="button" aria-controls="hub">Start game</button>
+  <section id="startup" class="startup-screen" aria-label="S. B. Ibhadode Technologies">
+    <div class="startup-lockup">
+      <span class="startup-mark" aria-hidden="true"></span>
+      <strong>S. B. Ibhadode Technologies</strong>
+      <noscript>Enable JavaScript to play SpotKick.</noscript>
     </div>
-    <a class="title-credit" href="https://sbi.globalcreest.com/" target="_blank" rel="noopener noreferrer">S. B. Ibhadode Technologies</a>
-    <noscript>Enable JavaScript to play SpotKick.</noscript>
+  </section>
+  <section id="title" class="title-screen" hidden aria-labelledby="game-title">
+    <div class="title-art" aria-hidden="true">
+      <span class="title-keeper"></span>
+      <span class="title-striker"></span>
+      <span class="title-ball"></span>
+    </div>
+    <h1 id="game-title">SPOT<span>KICK</span></h1>
+    <button id="start-game" type="button" aria-controls="hub">Play</button>
   </section>
   <header id="site-header" hidden>
     <div class="brand-mark">
@@ -228,7 +285,7 @@
   let friendSceneFailed = false;
   function show(message) { el('status').textContent = message; }
   function showScene(scene) {
-    for (const id of ['title','hub','practice','account','challenge-setup','challenge-lobby']) el(id).hidden = id !== scene;
+    for (const id of ['startup','title','hub','practice','account','challenge-setup','challenge-lobby']) el(id).hidden = id !== scene;
     el('wallet').hidden = !['friend','result','wallet'].includes(scene);
     el('wallet-topbar').hidden = scene !== 'wallet';
     el('arena').hidden = scene !== 'friend';
@@ -729,6 +786,9 @@
     perform(openOnline);
   }
   el('start-game').onclick = () => {
+    if (!document.fullscreenElement && !window.matchMedia('(display-mode: standalone)').matches) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    }
     showScene('hub');
     el('play-heading').focus();
   };
@@ -763,8 +823,13 @@
   });
   if (matchId) activeMode = 'friend';
   if (pendingCheckout) activeMode = 'wallet';
-  showScene(matchId || pendingCheckout ? 'hub' : 'title');
-  if (matchId || pendingCheckout) perform(openOnline);
+  if (matchId || pendingCheckout) {
+    showScene('hub');
+    perform(openOnline);
+  } else {
+    const splashDelay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 650;
+    setTimeout(() => showScene('title'), splashDelay);
+  }
   renderPractice();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 </script>
