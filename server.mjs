@@ -235,7 +235,7 @@ async function route(req, res) {
     '/practice.mjs': ['practice.mjs', 'text/javascript'],
     '/football-scene.mjs': ['football-scene.mjs', 'text/javascript'],
     '/kick-geometry.mjs': ['kick-geometry.mjs', 'text/javascript'],
-    '/assets/goal_post.webp': ['assets/goal_post.webp', 'image/webp'],
+    '/assets/wide-stadium.png': ['assets/wide-stadium.png', 'image/png'],
     '/assets/shooter-motion.webp': ['assets/shooter-motion.webp', 'image/webp'],
     '/assets/keeper-motion.webp': ['assets/keeper-motion.webp', 'image/webp'],
     '/assets/football.webp': ['assets/football.webp', 'image/webp'],

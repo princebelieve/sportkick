@@ -1,4 +1,5 @@
 export const goalBounds = Object.freeze({ left: .12, right: .89, top: .31, bottom: .84 });
+export const shotBounds = Object.freeze({ left: .025, right: .975, top: .17, bottom: .85 });
 export const placementBounds = Object.freeze({ left: .08, right: .92, top: .88, bottom: .95 });
 
 export function inside(point, { left, right, top, bottom }) {
@@ -17,12 +18,82 @@ export function zoneCenter(zone) {
   return { x: [.25, .505, .76][zone % 3], y: zone < 3 ? .44 : .70 };
 }
 
-// At the goal plane, the keeper can reach an ellipse around their committed aim.
-export function keeperReaches(shot, dive) {
-  return ((shot.x - dive.x) / .09) ** 2 + ((shot.y - dive.y) / .115) ** 2 <= 1;
+const BALL_RADIUS = { x: .007, y: .011 };
+
+export function kickOutcome(shot, keeper) {
+  if (!shot.aim && !keeper.aim) return shot.spot === keeper.spot ? 'saved' : 'goal';
+  const target = shot.aim ?? zoneCenter(shot.spot);
+  const dive = keeper.aim ?? zoneCenter(keeper.spot);
+  const { left, right, top, bottom } = goalBounds;
+  // At the goal plane the whole ball must fit between the posts and under the bar.
+  if (target.y - BALL_RADIUS.y < top) return 'over';
+  if (target.x - BALL_RADIUS.x < left || target.x + BALL_RADIUS.x > right || target.y > bottom) return 'wide';
+  const distance = ((target.x - dive.x) / .11) ** 2 + ((target.y - dive.y) / .14) ** 2;
+  return distance <= .30 ? 'caught' : distance <= 1 ? 'saved' : 'goal';
 }
 
 export function resolveKick(shot, keeper) {
-  if (!shot.aim && !keeper.aim) return shot.spot !== keeper.spot;
-  return !keeperReaches(shot.aim ?? zoneCenter(shot.spot), keeper.aim ?? zoneCenter(keeper.spot));
+  return kickOutcome(shot, keeper) === 'goal';
+}
+
+export const kickTimeline = Object.freeze({ contact: .46, arrival: .78, duration: 2700 });
+const readyGloves = { x: .505, y: .66 };
+const reachTime = .275;
+
+export function ballAtPhase(start, target, phase) {
+  const { contact, arrival } = kickTimeline;
+  const progress = Math.max(0, Math.min(1, (phase - contact) / (arrival - contact)));
+  return {
+    x: start.x + (target.x - start.x) * progress,
+    y: start.y + (target.y - start.y) * progress - Math.sin(progress * Math.PI) * .085,
+  };
+}
+
+export function diveProgress(diveAt, phase) {
+  const progress = Math.max(0, Math.min(1, (phase - Math.max(kickTimeline.contact, diveAt)) / reachTime));
+  return progress * progress * (3 - 2 * progress);
+}
+
+export function glovesAtPhase(target, diveAt, phase) {
+  const progress = diveProgress(diveAt, phase);
+  return {
+    x: readyGloves.x + (target.x - readyGloves.x) * progress,
+    y: readyGloves.y + (target.y - readyGloves.y) * progress,
+  };
+}
+
+export function simulateKick(shot, keeper) {
+  const { arrival } = kickTimeline;
+  const target = shot.aim ?? zoneCenter(shot.spot);
+  const start = shot.ball ?? { x: .41, y: .91 };
+  const dive = keeper.aim ?? zoneCenter(keeper.spot ?? 4);
+  const diveAt = keeper.diveAt ?? Infinity;
+  const boundary = kickOutcome({ aim: target }, { aim: dive });
+  // Sweep the relative ball position through the glove volume during the last
+  // part of the flight. Sample at a fixed rate independent of the display.
+  const depthStart = .742;
+  const radius = { x: .070, y: .091 };
+  const delta = .002;
+  let near = null;
+  function relative(phase) {
+    const ball = ballAtPhase(start, target, phase);
+    const glove = glovesAtPhase(dive, diveAt, phase);
+    return { x: (ball.x - glove.x) / radius.x, y: (ball.y - glove.y) / radius.y };
+  }
+  let previous = relative(depthStart);
+  for (let from = depthStart; from < arrival - 1e-9; from += delta) {
+    const to = Math.min(arrival, from + delta);
+    const current = relative(to);
+    const x = current.x - previous.x;
+    const y = current.y - previous.y;
+    const span = x * x + y * y;
+    const ratio = span ? Math.max(0, Math.min(1, -(previous.x * x + previous.y * y) / span)) : 0;
+    const distance = (previous.x + x * ratio) ** 2 + (previous.y + y * ratio) ** 2;
+    if (!near || distance < near.distance) near = { distance, phase: from + (to - from) * ratio };
+    previous = current;
+  }
+  if (near.distance <= 1) {
+    return { outcome: near.distance <= .25 ? 'caught' : 'saved', impactPhase: near.phase };
+  }
+  return { outcome: boundary === 'wide' || boundary === 'over' ? boundary : 'goal', impactPhase: arrival };
 }

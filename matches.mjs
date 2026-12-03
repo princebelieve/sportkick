@@ -1,6 +1,6 @@
-import { goalBounds, placementBounds, inside, goalZone, resolveKick } from './frontend/public/kick-geometry.mjs';
+import { goalBounds, shotBounds, placementBounds, inside, goalZone, kickOutcome, simulateKick, kickTimeline } from './frontend/public/kick-geometry.mjs';
 
-﻿﻿export function matchService({ store, transaction, record, balance, lockPlayers, mode, passColumn, HttpError }) {
+export function matchService({ store, transaction, record, balance, lockPlayers, mode, passColumn, HttpError, now = Date.now }) {
 
   const techniques = {
     open: ['Driven shot', 'Curling finish', 'Chip the keeper'],
@@ -22,10 +22,17 @@ import { goalBounds, placementBounds, inside, goalZone, resolveKick } from './fr
     const side = room.home === playerId ? 'home' : room.away === playerId ? 'away' : null;
     if (!side) return { id: room._id, stake: room.stake, status: room.status, side: null };
     const opponent = side === 'home' ? 'away' : 'home';
+    const live = room.liveShot;
+    const time = now();
     return {
       id: room._id, stake: room.stake, status: room.status, side,
       kicks: room.kicks, ownPick: room.picks[side] ?? null,
       opponentReady: room.picks[opponent] !== undefined, winner: room.winner,
+      ...(live && { liveKick: { startsAt: live.startsAt, serverNow: time, shooter: live.shooter,
+        ball: live.shot.ball, diveLocked: Boolean(live.keeper),
+        ...(side === live.shooter || time >= live.startsAt + kickTimeline.duration * kickTimeline.contact ? { aim: live.shot.aim } : {}),
+        ...(live.keeper && (side !== live.shooter || time >= live.startsAt + kickTimeline.duration * kickTimeline.contact) ? { visibleDive: live.keeper } : {}),
+      } }),
     };
   }
 
@@ -40,7 +47,7 @@ import { goalBounds, placementBounds, inside, goalZone, resolveKick } from './fr
         if (existing) return view(existing, player.id);
         await requirePass(db, player.id, stake);
         if (stake > await balance(db, player.id)) throw new HttpError(409, 'Deposit enough to cover your stake.');
-        const room = { _id: id, mode, stake, home: player.id, status: 'waiting', picks: {}, kicks: [], winner: null };
+        const room = { _id: id, mode, stake, home: player.id, status: 'waiting', picks: {}, kicks: [], winner: null, timedKicks: true };
         await db.collection('matches').insertOne(room, db.options);
         if (stake) await record(db, 'stake-home-' + id, player.id, 'match_stake', -stake);
         return view(room, player.id);
@@ -55,7 +62,8 @@ import { goalBounds, placementBounds, inside, goalZone, resolveKick } from './fr
     if (action === 'view') {
       const room = await store.collection('matches').findOne(filter);
       if (!room) throw new HttpError(404, 'Match not found.');
-      return view(room, player.id);
+      const arrivalAt = room.liveShot && room.liveShot.startsAt + kickTimeline.duration * kickTimeline.arrival;
+      if (!arrivalAt || now() < arrivalAt || !view(room, player.id).side) return view(room, player.id);
     }
     return transaction(async db => {
       const room = await db.collection('matches').findOne(filter, db.options);
@@ -77,6 +85,10 @@ import { goalBounds, placementBounds, inside, goalZone, resolveKick } from './fr
         await db.collection('matches').updateOne(filter, { $set: { status: 'cancelled' } }, db.options);
         return view({ ...room, status: 'cancelled' }, player.id);
       }
+      if (room.liveShot && current.side && now() >= room.liveShot.startsAt + kickTimeline.duration * kickTimeline.arrival) {
+        return completeTimedKick(db, filter, room, player.id);
+      }
+      if (action === 'view') return current;
       if (action !== 'pick' || !current.side || room.status !== 'active') throw new HttpError(409, 'This match is not accepting picks.');
       if (!Number.isInteger(body.spot) || body.spot < 0 || body.spot > 5) throw new HttpError(400, 'Pick a goal zone.');
       if (body.kick !== room.kicks.length || room.picks[current.side] !== undefined) return current;
@@ -88,8 +100,8 @@ import { goalBounds, placementBounds, inside, goalZone, resolveKick } from './fr
         if (!techniques[event]?.includes(technique)) throw new HttpError(400, 'Choose a valid football action.');
         const { aim, ball } = body;
         if (aim !== undefined || ball !== undefined) {
-          if (!inside(aim, goalBounds) || !inside(ball, placementBounds) || goalZone(aim) !== body.spot) {
-            throw new HttpError(400, 'Choose a position on the pitch and aim inside the goal.');
+          if (!inside(aim, shotBounds) || !inside(ball, placementBounds) || goalZone(aim) !== body.spot) {
+            throw new HttpError(400, 'Choose a position on the pitch and an aim point.');
           }
         }
         pick = { spot: body.spot, event, technique, ...(aim && {
@@ -104,20 +116,36 @@ import { goalBounds, placementBounds, inside, goalZone, resolveKick } from './fr
         }
         pick = { spot: body.spot, keeperPlan, ...(aim && { aim: { x: aim.x, y: aim.y } }) };
       }
+      if (room.liveShot) {
+        if (current.side === shooter || room.liveShot.keeper) return current;
+        if (!pick.aim) throw new HttpError(400, 'Aim the dive before submitting.');
+        const liveShot = { ...room.liveShot, keeper: {
+          ...pick, diveAt: Math.max(0, (now() - room.liveShot.startsAt) / kickTimeline.duration),
+        } };
+        await db.collection('matches').updateOne(filter, { $set: { liveShot } }, db.options);
+        return view({ ...room, liveShot }, player.id);
+      }
+      if (room.timedKicks || (!Object.keys(room.picks).length && pick.aim)) {
+        if (current.side !== shooter) throw new HttpError(409, 'Wait for the shooter to start the kick.');
+        if (!pick.aim || !pick.ball) throw new HttpError(400, 'Reload the game to use timed shooting.');
+        const liveShot = { shooter, shot: pick, startsAt: now() + 450 };
+        await db.collection('matches').updateOne(filter, { $set: { liveShot } }, db.options);
+        return view({ ...room, liveShot }, player.id);
+      }
       const picks = { ...room.picks, [current.side]: pick };
       const kicks = room.kicks.slice();
       let storedPicks = picks;
-      let winner = null;
-      let status = room.status;
       if (picks.home !== undefined && picks.away !== undefined) {
         const rawShot = picks[shooter];
         const keeperSide = shooter === 'home' ? 'away' : 'home';
         const rawKeeper = picks[keeperSide];
         const shot = typeof rawShot === 'number' ? { spot: rawShot, event: 'open', technique: 'Driven shot' } : rawShot;
         const keeper = typeof rawKeeper === 'number' ? { spot: rawKeeper, keeperPlan: 'hold' } : rawKeeper;
+        const outcome = kickOutcome(shot, keeper);
         kicks.push({
           shooter,
-          goal: resolveKick(shot, keeper),
+          goal: outcome === 'goal',
+          outcome,
           event: shot.event ?? 'open',
           technique: shot.technique ?? 'Driven shot',
           keeperPlan: keeper.keeperPlan ?? 'hold',
@@ -128,25 +156,43 @@ import { goalBounds, placementBounds, inside, goalZone, resolveKick } from './fr
         });
         storedPicks = {};
       }
-      if (kicks.length === 10) {
-        const home = kicks.filter(k => k.shooter === 'home' && k.goal).length;
-        const away = kicks.filter(k => k.shooter === 'away' && k.goal).length;
-        winner = home === away ? 'draw' : home > away ? 'home' : 'away';
-        status = 'finished';
-        if (room.stake) {
-          await lockPlayers(db, [room.home, room.away]);
-          if (winner === 'draw') {
-            await record(db, 'draw-home-' + id, room.home, 'stake_return', room.stake);
-            await record(db, 'draw-away-' + id, room.away, 'stake_return', room.stake);
-          } else {
-            await record(db, 'win-' + id, room[winner], 'match_win', room.stake * 2);
-          }
-        }
-      }
-      await db.collection('matches').updateOne(filter, {
-        $set: { picks: storedPicks, kicks, status, winner },
-      }, db.options);
-      return view({ ...room, picks: storedPicks, kicks, status, winner }, player.id);
+      return saveKicks(db, filter, room, kicks, storedPicks, player.id);
     });
   };
+
+  async function completeTimedKick(db, filter, room, playerId) {
+    const { shooter, shot, keeper, startsAt } = room.liveShot;
+    const dive = keeper ?? { spot: 4 };
+    const result = simulateKick(shot, dive);
+    const kicks = [...room.kicks, {
+      ...result, shooter, goal: result.outcome === 'goal', shotZone: shot.spot,
+      diveZone: dive.spot, aim: shot.aim, ball: shot.ball,
+      ...(dive.aim && { diveAim: dive.aim }),
+      ...(dive.diveAt !== undefined && { diveAt: dive.diveAt }), startsAt,
+    }];
+    return saveKicks(db, filter, room, kicks, {}, playerId);
+  }
+
+  async function saveKicks(db, filter, room, kicks, picks, playerId) {
+    let winner = null;
+    let status = room.status;
+    if (kicks.length === 10) {
+      const home = kicks.filter(k => k.shooter === 'home' && k.goal).length;
+      const away = kicks.filter(k => k.shooter === 'away' && k.goal).length;
+      winner = home === away ? 'draw' : home > away ? 'home' : 'away';
+      status = 'finished';
+      if (room.stake) {
+        await lockPlayers(db, [room.home, room.away]);
+        if (winner === 'draw') {
+          await record(db, 'draw-home-' + room._id, room.home, 'stake_return', room.stake);
+          await record(db, 'draw-away-' + room._id, room.away, 'stake_return', room.stake);
+        } else {
+          await record(db, 'win-' + room._id, room[winner], 'match_win', room.stake * 2);
+        }
+      }
+    }
+    const update = { picks, kicks, status, winner, liveShot: null };
+    await db.collection('matches').updateOne(filter, { $set: update }, db.options);
+    return view({ ...room, ...update }, playerId);
+  }
 }
