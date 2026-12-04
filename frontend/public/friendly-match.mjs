@@ -13,6 +13,10 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 const direction = side => side === 0 ? 1 : -1;
 const goalX = side => side === 0 ? bounds.right : bounds.left;
+const BALL_RADIUS = 5.5;
+const inOwnHalf = (side, x) => (x - middle.x) * direction(side) < 0;
+const inPenaltyArea = (side, { x, y }) =>
+  Math.abs(x - goalX(1 - side)) <= 125 && y >= 153 && y <= 407;
 const formations = [[.13, .50], [.29, .26], [.40, .52], [.29, .75]];
 
 function move(player, target, speed, dt) {
@@ -34,21 +38,26 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', onCue = 
     })),
   ]);
   const players = teams.flat();
-  const ball = { ...middle, vx: 0, vy: 0, owner: null, lastTouch: human, looseFor: 0, shot: false };
+  const ball = { ...middle, vx: 0, vy: 0, owner: null, lastTouch: human, looseFor: 0, shot: false, held: false, needsTouch: false };
   const speed = difficulty === 'easy' ? 124 : difficulty === 'hard' ? 164 : 145;
-  const state = { players, ball, score: [0, 0], time: 90, pause: 0, message: '', finished: false, selected: null };
+  const state = { players, ball, score: [0, 0], time: 90, pause: 0, message: '', finished: false, selected: null, restart: null, keeperSeconds: null };
   let actionCooldown = 0;
   let queuedAction;
   let pressing = false;
   let cpuThink = 0;
   let kickoffSide = human;
+  let keeperHold = 0;
 
   function nearest(side, target, excluded) {
     return teams[side].slice(1).filter(player => player !== excluded).reduce((best, player) =>
       !best || distance(player, target) < distance(best, target) ? player : best, null);
   }
 
-  function giveBall(player) {
+  function giveBall(player, held = false) {
+    keeperHold = 0;
+    ball.held = held;
+    ball.needsTouch = false;
+    state.keeperSeconds = null;
     ball.owner = player;
     ball.lastTouch = player.side;
     ball.vx = ball.vy = 0;
@@ -67,6 +76,7 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', onCue = 
     Object.assign(ball, middle);
     giveBall(striker);
     state.selected = side === human ? striker : nearest(human, ball);
+    beginRestart(striker, middle, 'Kick-off');
   }
 
   function kick(player, target, power, shot = false) {
@@ -77,10 +87,16 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', onCue = 
     player.dy = dy;
     if (Math.abs(dx) > .08) player.facing = Math.sign(dx);
     player.kickPose = .28;
+    const restart = state.restart;
+    const origin = restart ? ball : { x: player.x + dx * 16, y: player.y + dy * 16 };
     Object.assign(ball, {
-      x: player.x + dx * 16, y: player.y + dy * 16,
+      x: origin.x, y: origin.y,
       vx: dx * power, vy: dy * power, owner: null, lastTouch: player.side, looseFor: .12, shot,
+      held: false, needsTouch: ['Kick-in', 'Indirect free kick', 'Goal clearance'].includes(restart?.label),
     });
+    state.restart = null;
+    state.keeperSeconds = null;
+    state.message = '';
     onCue('kick');
   }
 
@@ -103,6 +119,7 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', onCue = 
   }
 
   function selectPlayer(point, radius = 34) {
+    if (state.restart || state.pause > 0 || state.finished) return;
     const hitDistance = player => Math.min(distance(player, point), distance(player, {x: point.x, y: point.y + 24}));
     const closest = teams[human].reduce((best, player) =>
       hitDistance(player) < hitDistance(best) ? player : best);
@@ -111,6 +128,13 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', onCue = 
 
   function action(type) {
     if (state.finished || state.pause > 0) return;
+    if (state.restart) {
+      const { taker, label } = state.restart;
+      if (taker.side !== human) return;
+      if (type === 'pass') pass(taker);
+      else if (type === 'shoot' && ['Penalty', 'Free kick', 'Corner kick'].includes(label)) shoot(taker);
+      return;
+    }
     if (type === 'keeper') {
       state.selected = state.selected.keeper ? nearest(human, ball) : teams[human][0];
       return;
@@ -124,29 +148,82 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', onCue = 
       if (type === 'pass') pass(player);
       else if (player.keeper) kick(player, { x: middle.x + direction(human) * 105, y: middle.y }, 570);
       else shoot(player);
-    } else if (type === 'shoot' && ball.owner && ball.owner.side !== human && !ball.owner.keeper
+    } else if (type === 'shoot' && ball.owner && ball.owner.side !== human && !ball.held
         && distance(player, ball.owner) < (player.keeper ? 36 : 29)) {
-      giveBall(player);
-      onCue('saved');
+      const holder = ball.owner;
+      const behind = ((player.x - holder.x) * holder.dx + (player.y - holder.y) * holder.dy) / Math.max(1, distance(player, holder));
+      if (!player.keeper && behind < -.58) {
+        const penalty = inPenaltyArea(human, holder);
+        restart(holder.side, penalty ? goalX(holder.side) - direction(holder.side) * 92 : holder.x,
+          penalty ? middle.y : holder.y, penalty ? 'Penalty' : 'Free kick');
+      } else {
+        giveBall(player, player.keeper && inPenaltyArea(human, ball));
+        onCue('saved');
+      }
     } else if (type === 'pass') {
       state.selected = ball.owner?.side === human ? ball.owner : nearest(human, ball.owner ?? ball, player);
     }
     actionCooldown = .13;
   }
 
-  function restart(side, x, y, label) {
-    const player = nearest(side, { x, y });
-    Object.assign(player, { x: clamp(x, bounds.left + 14, bounds.right - 14), y: clamp(y, bounds.top + 14, bounds.bottom - 14) });
-    giveBall(player);
-    state.message = label;
-    state.pause = .65;
+  function beginRestart(taker, point, label) {
+    Object.assign(ball, point);
+    state.restart = { taker, label, remaining: 4 };
+    state.message = label + ' · ' + friendlyTeams[taker.side].name;
     queuedAction = undefined;
+    onCue('turn');
+  }
+
+  function restart(side, x, y, label) {
+    const taker = label === 'Goal clearance' ? teams[side][0] : nearest(side, { x, y });
+    const point = { x, y };
+    Object.assign(taker, {
+      x: clamp(x - direction(side) * 10, bounds.left + 10, bounds.right - 10),
+      y: clamp(y, bounds.top + 10, bounds.bottom - 10),
+      dx: direction(side), dy: 0,
+    });
+    const defender = teams[1 - side][0];
+    if (label === 'Penalty') Object.assign(defender, defender.base, { y: middle.y });
+    for (const opponent of teams[1 - side]) {
+      if (opponent === defender && label === 'Penalty') continue;
+      const gap = distance(opponent, point);
+      if (gap < 48) move(opponent, {
+        x: point.x - direction(side) * 48,
+        y: point.y + (opponent.y < point.y ? -28 : 28),
+      }, 180, 1);
+    }
+    giveBall(taker, label === 'Goal clearance');
+    beginRestart(taker, point, label);
+  }
+
+  function goalClearance(side) {
+    restart(side, goalX(1 - side) + direction(side) * 52, middle.y, 'Goal clearance');
+  }
+
+  function keeperViolation(side, y) {
+    const line = goalX(1 - side) + direction(side) * 125;
+    restart(1 - side, line, clamp(y, 153, 407), 'Indirect free kick');
+  }
+
+  function stepRestart(dt) {
+    const { taker, label } = state.restart;
+    state.restart.remaining -= dt;
+    if (taker.side !== human && state.restart.remaining <= 3.25) {
+      if (['Penalty', 'Free kick'].includes(label)) shoot(taker);
+      else pass(taker);
+    } else if (taker.side === human && state.restart.remaining <= 0) {
+      if (label === 'Kick-in') restart(1 - human, ball.x, ball.y, label);
+      else if (label === 'Corner kick') goalClearance(1 - human);
+      else if (label === 'Goal clearance') keeperViolation(human, ball.y);
+      else pass(taker); // Keep short matches moving at kick-off and free kicks.
+    }
   }
 
   function updateBall(dt) {
     if (ball.owner) {
-      ball.x = clamp(ball.owner.x + ball.owner.dx * 13, bounds.left, bounds.right);
-      ball.y = ball.owner.y + ball.owner.dy * 13;
+      ball.x = clamp(ball.owner.x + ball.owner.dx * (ball.held ? 7 : 13), bounds.left, bounds.right);
+      ball.y = ball.owner.y + ball.owner.dy * (ball.held ? 7 : 13);
+
     } else {
       const previousX = ball.x;
       const previousY = ball.y;
@@ -155,12 +232,13 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', onCue = 
       ball.vx *= Math.exp(-dt * (ball.shot ? .34 : 1.28));
       ball.vy *= Math.exp(-dt * (ball.shot ? .34 : 1.28));
       ball.looseFor -= dt;
-      if (ball.x < bounds.left || ball.x > bounds.right) {
-        const line = ball.x < bounds.left ? bounds.left : bounds.right;
-        const at = (line - previousX) / (ball.x - previousX);
+      if (ball.x < bounds.left - BALL_RADIUS || ball.x > bounds.right + BALL_RADIUS) {
+        const right = ball.x > bounds.right;
+        const line = right ? bounds.right : bounds.left;
+        const at = ((right ? line + BALL_RADIUS : line - BALL_RADIUS) - previousX) / (ball.x - previousX);
         const crossingY = previousY + (ball.y - previousY) * clamp(at, 0, 1);
-        const scoringSide = line === bounds.right ? 0 : 1;
-        if (crossingY > goalTop && crossingY < goalBottom) {
+        const scoringSide = right ? 0 : 1;
+        if (!ball.needsTouch && crossingY > goalTop + BALL_RADIUS && crossingY < goalBottom - BALL_RADIUS) {
           state.score[scoringSide]++;
           kickoffSide = 1 - scoringSide;
           state.message = friendlyTeams[scoringSide].name + ' score!';
@@ -169,22 +247,29 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', onCue = 
           ball.vx = ball.vy = 0;
           onCue('goal');
         } else if (ball.lastTouch === scoringSide) {
-          restart(1 - scoringSide, line - direction(scoringSide) * 85, middle.y, 'Goal kick');
+          goalClearance(1 - scoringSide);
         } else {
           restart(scoringSide, line, ball.y < middle.y ? bounds.top : bounds.bottom, 'Corner kick');
         }
         return;
       }
+      if (ball.y < bounds.top - BALL_RADIUS || ball.y > bounds.bottom + BALL_RADIUS) {
+        restart(1 - ball.lastTouch, clamp(ball.x, bounds.left, bounds.right),
+          clamp(ball.y, bounds.top, bounds.bottom), 'Kick-in');
+        return;
+      }
       if (ball.looseFor <= 0) {
-        const receiver = players.find(player => distance(player, ball) < (player.keeper ? 24 : ball.shot ? 12 : 17));
+        const receiver = players.map(player => ({
+          player,
+          gap: distance(player, ball),
+          handling: player.keeper && inPenaltyArea(player.side, ball) && ball.lastTouch !== player.side,
+        })).filter(({ gap, handling }) => gap < (handling ? 24 : ball.shot ? 12 : 17))
+          .sort((a, b) => a.gap - b.gap)[0];
         if (receiver) {
-          if (receiver.keeper && ball.shot) onCue('caught');
-          giveBall(receiver);
+          if (receiver.handling && ball.shot) onCue('caught');
+          giveBall(receiver.player, receiver.handling);
         }
       }
-    }
-    if (ball.y < bounds.top || ball.y > bounds.bottom) {
-      restart(1 - ball.lastTouch, ball.x, clamp(ball.y, bounds.top, bounds.bottom), 'Throw-in');
     }
   }
 
@@ -193,10 +278,24 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', onCue = 
     if (state.pause > 0) {
       state.pause -= dt;
       if (state.pause <= 0) {
-        if (!ball.owner) kickoff(kickoffSide);
-        state.message = '';
+        kickoff(kickoffSide);
       }
       return;
+    }
+    if (state.restart) {
+      stepRestart(dt);
+      return;
+    }
+    if (ball.owner?.keeper && inOwnHalf(ball.owner.side, ball.owner.x)) {
+      keeperHold += dt;
+      state.keeperSeconds = Math.max(0, Math.ceil(4 - keeperHold));
+      if (keeperHold >= 4) {
+        keeperViolation(ball.owner.side, ball.y);
+        return;
+      }
+    } else {
+      keeperHold = 0;
+      state.keeperSeconds = null;
     }
     state.time = Math.max(0, state.time - dt);
     if (state.time === 0) {
@@ -218,6 +317,13 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', onCue = 
     const pace = (ball.owner === selected ? 153 : 176) * (pressing && !pursue ? 1.22 : 1);
     const target = pursue ? ball.owner ?? ball : { x: selected.x + input.x * pace * dt, y: selected.y + input.y * pace * dt };
     move(selected, target, pace, dt);
+    if (ball.owner === selected && ball.held) {
+      const ownLine = goalX(1 - human);
+      const farEdge = ownLine + direction(human) * 118;
+      selected.x = clamp(selected.x, Math.min(ownLine + direction(human) * 10, farEdge),
+        Math.max(ownLine + direction(human) * 10, farEdge));
+      selected.y = clamp(selected.y, 160, 400);
+    }
     if (pressing && pursue && ball.owner && distance(selected, ball.owner) < (selected.keeper ? 34 : 23)) action('shoot');
     const cpu = 1 - human;
     const chaser = nearest(cpu, ball.owner ?? ball);
@@ -235,7 +341,7 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', onCue = 
         }
       } else if (player === chaser && ball.owner?.side !== cpu) {
         move(player, ball.owner ?? ball, speed, dt);
-        if (ball.owner?.side === human && !ball.owner.keeper && cpuThink <= 0 && distance(player, ball.owner) < 18) {
+        if (ball.owner?.side === human && !ball.held && cpuThink <= 0 && distance(player, ball.owner) < 18) {
           giveBall(player);
         }
       } else {
@@ -522,7 +628,14 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
     if (!paused) match.step(dt, { x: world.x / length, y: world.y / length });
     paint();
     const { time, score, message, finished, ball } = match.state;
-    const snapshot = { seconds: Math.ceil(time), score: [...score], message, possession: ball.owner === match.state.selected, keeper: match.state.selected.keeper };
+    const restart = match.state.restart;
+    const snapshot = {
+      seconds: Math.ceil(time), score: [...score], message,
+      possession: ball.owner === match.state.selected, keeper: match.state.selected.keeper,
+      keeperHolding: ball.owner?.side === human && ball.owner.keeper ? match.state.keeperSeconds : null,
+      restart: restart ? { label: restart.label, yours: restart.taker.side === human,
+        seconds: Math.max(0, Math.ceil(restart.remaining)) } : null,
+    };
     const next = JSON.stringify(snapshot);
     if (hud !== next) { hud = next; onHud(snapshot); }
     if (finished) { onFinish([...score]); return; }

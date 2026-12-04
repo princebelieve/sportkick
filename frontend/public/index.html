@@ -257,6 +257,7 @@
     .open-match-message{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font-size:clamp(1rem,4vw,2.5rem);font-weight:950;text-shadow:0 3px 10px #000}
     .open-match-input{width:min(100%,790px);margin:6px auto 0;display:flex;align-items:center;justify-content:space-between;gap:12px}
     .open-match-input p{font-size:.78rem;text-align:center}
+    #open-match-keeper-help{margin:4px auto 0;text-align:center;font-size:.78rem;color:var(--paper)}
     .open-match-buttons{display:grid;grid-template-columns:repeat(2,minmax(64px,auto));justify-content:end;gap:6px}
     .open-match-buttons button{min-width:68px;min-height:42px;padding:5px 9px;touch-action:none}
     .match-stick{position:relative;width:72px;height:72px;flex:none;touch-action:none;border:1px solid #ffffff40;border-radius:50%;background:#172c34}
@@ -345,6 +346,7 @@
     <div class="scene-topbar"><button class="secondary" data-home>Back</button><strong>Friendly match</strong></div>
     <h2>Choose your team</h2>
     <p>Five-a-side football against the computer. 90 seconds of play.</p>
+    <p>Tap your keeper or press G to take control. Move him like an outfield player. Use Pass or Clear to release the ball.</p>
     <form id="friendly-team">
       <label>Team <select id="friendly-team-choice"></select></label>
       <button id="friendly-kickoff">Kick off</button>
@@ -371,6 +373,7 @@
         <button id="open-match-keeper" class="secondary" type="button" aria-pressed="false">Keeper</button>
       </div>
     </div>
+    <p id="open-match-keeper-help" role="status" hidden></p>
   </section>
   <section id="account" hidden>
     <div class="scene-topbar"><button class="secondary" data-home>Back</button><strong>Player account</strong></div>
@@ -1252,15 +1255,26 @@
     friendlyMatch = mountFriendlyMatch(el('open-match-canvas'), el('open-match-stick'), {
       human, difficulty: el('computer-difficulty').value, onCue: gameCue, art,
       buttons: Object.fromEntries(['pass', 'shoot', 'press', 'keeper'].map(type => [type, el('open-match-' + type)])),
-      onHud({ seconds, score, message, possession, keeper }) {
+      onHud({ seconds, score, message, possession, keeper, keeperHolding, restart }) {
         el('open-match-clock').textContent = '0' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
         el('open-match-score').textContent = score.join(' – ');
-        el('open-match-message').textContent = message;
+        el('open-match-message').textContent = restart?.yours ? message + ' ? ' + restart.seconds + 's' : message;
         el('open-match-message').hidden = !message;
-        el('open-match-pass').textContent = possession ? 'Pass' : 'Switch';
-        el('open-match-shoot').textContent = possession ? (keeper ? 'Clear' : 'Shoot') : 'Tackle';
+        el('open-match-pass').textContent = restart?.yours ? 'Restart' : possession ? 'Pass' : 'Switch';
+        el('open-match-shoot').textContent = restart?.label === 'Penalty' ? 'Shoot'
+          : possession ? (keeper ? 'Clear' : 'Shoot') : 'Tackle';
         el('open-match-press').textContent = possession ? 'Sprint' : 'Press';
-        el('open-match-keeper').setAttribute('aria-pressed', String(keeper));
+        const keeperButton = el('open-match-keeper');
+        keeperButton.setAttribute('aria-pressed', String(keeper));
+        keeperButton.disabled = Boolean(restart);
+        el('open-match-pass').disabled = Boolean(restart && !restart.yours);
+        el('open-match-shoot').disabled = Boolean(restart && (!restart.yours ||
+          !['Penalty', 'Free kick', 'Corner kick'].includes(restart.label)));
+        el('open-match-press').disabled = Boolean(restart);
+        const help = el('open-match-keeper-help');
+        help.hidden = !keeper || Boolean(restart);
+        help.textContent = keeperHolding === null ? 'You control the keeper. Move to cover the goal.'
+          : 'Release the ball in ' + keeperHolding + 's. Pass or clear.';
       },
       onFinish(score) {
         const difference = score[human] - score[1 - human];
