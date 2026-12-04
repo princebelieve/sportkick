@@ -262,6 +262,10 @@
     .match-stick::after{content:'';position:absolute;inset:22px;border-radius:50%;background:#d7ff42;transform:translate(var(--stick-x,0px),var(--stick-y,0px));pointer-events:none}
     @media(hover:hover) and (pointer:fine){.match-stick{visibility:hidden}}
     @media(hover:none){.open-match-input p{display:none}}
+    @media(orientation:portrait) and (max-width:600px){
+      #open-match{min-height:calc(100dvh - 16px);display:grid;align-content:center;gap:8px}
+      .open-match-input{margin-top:4px}
+    }
     @media(orientation:landscape) and (max-height:530px){
       .open-match-field{width:min(100%,calc((100dvh - 75px) * 12 / 7))}
       .open-match-input{position:absolute;inset:auto 8px 7px;max-width:none;pointer-events:none;width:auto}
@@ -331,7 +335,8 @@
     <p>Five-a-side football against the computer. 90 seconds of play.</p>
     <form id="friendly-team">
       <label>Team <select id="friendly-team-choice"></select></label>
-      <button>Kick off</button>
+      <button id="friendly-kickoff">Kick off</button>
+      <p id="friendly-loading" role="status" hidden></p>
     </form>
   </section>
   <section id="open-match" hidden>
@@ -448,7 +453,7 @@
   import { startPractice, playPracticeKick, computerDive, computerShot, keepingDrillShots } from '/practice.mjs';
   import { mountFootballScene } from '/football-scene.mjs';
   import { createGameAudio } from '/game-audio.mjs';
-  import { friendlyTeams, mountFriendlyMatch } from '/friendly-match.mjs';
+  import { friendlyTeams, loadFriendlyArt, mountFriendlyMatch } from '/friendly-match.mjs';
   import { goalZone, simulateKick } from '/kick-geometry.mjs';
   const el = id => document.getElementById(id);
   const naira = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' });
@@ -1164,11 +1169,31 @@
     activeMode = 'open-match';
     show('');
     showScene('friendly-setup');
+    loadFriendlyArt().catch(() => {});
     el('friendly-team-choice').focus();
   };
   friendlyTeams.forEach(({name}, side) => el('friendly-team-choice').add(new Option(name, side)));
   el('friendly-team').onsubmit = event => { event.preventDefault(); startFriendly(); };
-  function startFriendly() {
+  async function startFriendly() {
+    const kickoff = el('friendly-kickoff');
+    const message = el('friendly-loading');
+    if (kickoff.disabled) return;
+    const from = document.body.dataset.scene;
+    kickoff.disabled = true;
+    message.textContent = 'Getting the teams ready...';
+    message.hidden = false;
+    let art;
+    try {
+      art = await loadFriendlyArt();
+    } catch {
+      message.textContent = 'The players could not load. Try kickoff again.';
+      if (from === 'result') show(message.textContent);
+      return;
+    } finally {
+      kickoff.disabled = false;
+    }
+    if (document.body.dataset.scene !== from) return;
+    message.hidden = true;
     const human = Number(el('friendly-team-choice').value);
     const [home, away] = friendlyTeams;
     el('open-match-home').textContent = home.name + (human === 0 ? ' (you)' : '');
@@ -1177,7 +1202,7 @@
     el('open-match-canvas').focus();
     gameCue('turn');
     friendlyMatch = mountFriendlyMatch(el('open-match-canvas'), el('open-match-stick'), {
-      human, difficulty: el('computer-difficulty').value, onCue: gameCue,
+      human, difficulty: el('computer-difficulty').value, onCue: gameCue, art,
       buttons: Object.fromEntries(['pass', 'shoot', 'press', 'keeper'].map(type => [type, el('open-match-' + type)])),
       onHud({ seconds, score, message, possession, keeper }) {
         el('open-match-clock').textContent = '0' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');

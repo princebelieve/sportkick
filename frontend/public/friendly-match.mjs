@@ -256,7 +256,46 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', onCue = 
   return { state, action, selectPlayer, step, setPressing(value) { pressing = value; } };
 }
 
-export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, onHud, onFinish, buttons }) {
+let friendlyArt;
+export function loadFriendlyArt() {
+  friendlyArt ??= (async () => {
+    async function load(url) {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      return image;
+    }
+    const [athlete, glove] = await Promise.all([
+      load('/assets/shooter-motion.webp'),
+      load('/assets/keeper-motion.webp'),
+    ]);
+    const awayAthlete = document.createElement('canvas');
+    awayAthlete.width = athlete.naturalWidth;
+    awayAthlete.height = athlete.naturalHeight;
+    const recolor = awayAthlete.getContext('2d', { willReadFrequently: true });
+    recolor.drawImage(athlete, 0, 0);
+    const kit = recolor.getImageData(0, 0, awayAthlete.width, awayAthlete.height);
+    for (let i = 0; i < kit.data.length; i += 4) {
+      const r = kit.data[i];
+      const g = kit.data[i + 1];
+      const b = kit.data[i + 2];
+      const alpha = kit.data[i + 3];
+      if (alpha < 20 || r < 84 || g < r * .62 || g < b * 1.55) continue;
+      kit.data[i] = Math.round(r * .27);
+      kit.data[i+1] = Math.min(255, Math.round(g * 1.07 + 25));
+      kit.data[i+2] = Math.min(255, Math.round(r * 1.10));
+    }
+    recolor.putImageData(kit, 0, 0);
+    return { athlete, glove, awayAthlete };
+  })().catch(error => {
+    friendlyArt = undefined;
+    throw error;
+  });
+  return friendlyArt;
+}
+
+export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, onHud, onFinish, buttons, art }) {
+  const { athlete, glove, awayAthlete } = art;
   const match = createFriendlyMatch({ human, difficulty, onCue });
   const ctx = canvas.getContext('2d');
   canvas.width = WIDTH;
@@ -377,28 +416,6 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
       stick.style.removeProperty('--stick-y');
     }, options);
   }
-
-  const athlete = new Image();
-  const glove = new Image();
-  athlete.src = '/assets/shooter-motion.webp';
-  glove.src = '/assets/keeper-motion.webp';
-  let awayAthlete;
-  athlete.addEventListener('load', () => {
-    awayAthlete = document.createElement('canvas');
-    awayAthlete.width = athlete.naturalWidth;
-    awayAthlete.height = athlete.naturalHeight;
-    const recolor = awayAthlete.getContext('2d', { willReadFrequently: true });
-    recolor.drawImage(athlete, 0, 0);
-    const kit = recolor.getImageData(0, 0, awayAthlete.width, awayAthlete.height);
-    for (let i = 0; i < kit.data.length; i += 4) {
-      const [r, g, b, alpha] = [kit.data[i], kit.data[i+1], kit.data[i+2], kit.data[i+3]];
-      if (alpha < 20 || r < 84 || g < r * .62 || g < b * 1.55) continue;
-      kit.data[i] = Math.round(r * .27);
-      kit.data[i+1] = Math.min(255, Math.round(g * 1.07 + 25));
-      kit.data[i+2] = Math.min(255, Math.round(r * 1.10));
-    }
-    recolor.putImageData(kit, 0, 0);
-  }, options);
 
   const turf = document.createElement('canvas');
   turf.width = WIDTH;
