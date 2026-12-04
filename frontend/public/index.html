@@ -48,10 +48,17 @@
       body[data-scene="practice"] main,body[data-scene="friend"] main{width:100%;margin:0}
       #practice,#arena{padding:4px;border-radius:0}
       #practice .field-shell,#arena .field-shell{width:100%}
-      #practice .field-shell canvas,#arena .field-shell canvas{aspect-ratio:1.06}
+      #practice .field-shell canvas,#arena .field-shell canvas{aspect-ratio:1.55}
       #practice .scene-topbar,#arena .scene-topbar{gap:6px}
       #practice .scene-topbar .eyebrow,#arena .scene-topbar .eyebrow{text-align:right;letter-spacing:.06em}
     }
+    .turn-overlay{
+      position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;
+      font-size:clamp(1rem,4.2vw,3rem);font-weight:950;text-align:center;text-transform:uppercase;
+      color:var(--paper);
+    }
+    .turn-overlay span{padding:.3em .85em;background:#051218ec;border-radius:5px}
+    #result-title{font-size:clamp(2.5rem,8vw,6rem);line-height:1.05}
     body[data-scene="title"],body[data-scene="hub"]{
       background:linear-gradient(90deg,#04100df5,#071811a6 52%,#05100a26),
         linear-gradient(0deg,#040b09e8,transparent 75%),url('/assets/wide-stadium.png') center 58%/cover fixed,#081610;
@@ -181,12 +188,10 @@
       <div><p class="eyebrow"><span id="solo-rules">Five training shots</span></p></div>
     </div>
     <div class="scoreboard" aria-label="Training match score"><span id="solo-player-label">YOU</span><b class="score" id="practice-you-score">0</b><span id="solo-dash" class="dash">–</span><b class="score" id="practice-cpu-score">0</b><span id="solo-opponent">COMPUTER</span></div>
-    <div class="field-shell"><canvas id="practice-scene" tabindex="0" aria-label="Training pitch. Tap target or use arrow keys and Enter."></canvas><div class="field-topline"><span class="field-tag" id="field-event"><strong>LIVE</strong> · TRAINING</span><span class="field-tag">NIGHT MATCH</span></div></div>
+    <div class="field-shell"><canvas id="practice-scene" tabindex="0" aria-label="Training pitch. Tap target or use arrow keys and Enter."></canvas><div id="solo-turn" class="turn-overlay" aria-hidden="true" hidden><span></span></div><div class="field-topline"><span class="field-tag" id="field-event"><strong>LIVE</strong> · TRAINING</span><span class="field-tag">NIGHT MATCH</span></div></div>
     <p id="practice-aim-hint" class="aim-hint">Drag the ball to place it. Hold the goal to aim; release to shoot.</p>
     <p id="practice-call" class="callout" aria-live="polite">Loading the pitch…</p>
     <p id="practice-score" class="score-note" aria-live="polite"></p>
-    <button id="practice-restart" class="secondary" hidden>Play again</button>
-    <button id="practice-play-computer" hidden>Play the computer</button>
   </section>
   <section id="account" hidden>
     <div class="scene-topbar"><button class="secondary" data-home>Back</button><strong>Player account</strong></div>
@@ -217,7 +222,7 @@
     <section id="arena" class="online-stage" hidden>
       <div class="scene-topbar"><button class="secondary" data-home>Leave match</button><strong>Friend match</strong><span id="match-kick-label" class="eyebrow">KICK 1 / 10</span></div>
       <div class="scoreboard" aria-label="Friend match score"><span id="match-player-one">Player 1</span><b class="score" id="match-home-score">0</b><span class="dash">–</span><b class="score" id="match-away-score">0</b><span id="match-player-two">Player 2</span></div>
-      <div class="field-shell"><canvas id="friend-scene" tabindex="0" aria-label="Match pitch. Tap target or use arrow keys and Enter."></canvas><div class="field-topline"><span class="field-tag"><strong>LIVE</strong> · FRIEND MATCH</span><span class="field-tag">FIVE SHOTS EACH</span></div></div>
+      <div class="field-shell"><canvas id="friend-scene" tabindex="0" aria-label="Match pitch. Tap target or use arrow keys and Enter."></canvas><div id="friend-turn" class="turn-overlay" aria-hidden="true" hidden><span></span></div><div class="field-topline"><span class="field-tag"><strong>LIVE</strong> · FRIEND MATCH</span><span class="field-tag">FIVE SHOTS EACH</span></div></div>
       <p id="match-aim-hint" class="aim-hint" hidden>Drag the ball, then tap the goal or hold to aim.</p>
       <p id="match-call" class="callout" aria-live="polite">Loading the pitch…</p>
     </section>
@@ -292,7 +297,19 @@
   let friendAnimating = false;
   let friendSceneFailed = false;
   function show(message) { el('status').textContent = message; }
+  function announceTurn(id, key, label) {
+    const overlay = el(id);
+    if (overlay.dataset.kick === key) return;
+    overlay.dataset.kick = key;
+    overlay.firstElementChild.textContent = label;
+    overlay.hidden = false;
+    overlay.getAnimations().forEach(animation => animation.cancel());
+    const cue = overlay.animate([{ opacity: 1 }, { opacity: 1, offset: .74 }, { opacity: 0 }], 650);
+    cue.onfinish = () => { overlay.hidden = true; };
+  }
   function showScene(scene) {
+    if (scene !== 'practice') delete el('solo-turn').dataset.kick;
+    if (scene !== 'friend') delete el('friend-turn').dataset.kick;
     for (const id of ['startup','title','hub','practice','account','challenge-setup','challenge-lobby']) el(id).hidden = id !== scene;
     el('wallet').hidden = !['friend','result','wallet'].includes(scene);
     el('wallet-topbar').hidden = scene !== 'wallet';
@@ -480,6 +497,7 @@
         el('match-player-two').textContent = room.side === 'away' ? 'Player 2 (you)' : 'Player 2';
         el('match-home-score').textContent = homeScore;
         el('match-away-score').textContent = awayScore;
+        if (!friendAnimating) announceTurn('friend-turn', room.id + ':' + visibleKicks.length, shooterName + ' shooting');
         const shooter = room.kicks.length % 2 ? 'away' : 'home';
         const shooting = room.side === shooter;
         const live = room.liveKick;
@@ -692,8 +710,31 @@
       : keepingDrill ? 'Tap or swipe toward the shot. Faster swipes reach farther.' : 'Tap or swipe to your dive target.';
     el('practice-call').textContent = !practiceScene ? 'Loading the pitch…'
       : done ? 'Full time' : attacking ? animating ? 'Playing the kick…' : 'Your turn · Shoot' : 'Get ready to dive';
-    el('practice-restart').hidden = !done;
-    el('practice-play-computer').hidden = !trainingMode || !done;
+    if (done) {
+      showScene('result');
+      el('result-title').textContent = trainingMode ? 'Practice complete'
+        : player === computer ? 'Draw' : player > computer ? 'You won' : 'Computer wins';
+      el('result-score').textContent = trainingMode ? player + ' / 5' : player + ' – ' + computer;
+      el('result-info').textContent = trainingMode ? (keepingDrill ? 'Shots saved' : 'Goals scored') : 'Full time';
+      const actions = el('result-actions');
+      const replay = document.createElement('button');
+      replay.textContent = 'Play again';
+      replay.onclick = restartSolo;
+      actions.replaceChildren(replay);
+      if (trainingMode) {
+        const next = document.createElement('button');
+        next.className = 'secondary';
+        next.textContent = 'Play the computer';
+        next.onclick = () => {
+          practice = startPractice();
+          savePractice();
+          selectMode('computer');
+        };
+        actions.append(next);
+      }
+      return;
+    }
+    announceTurn('solo-turn', activeMode + ':' + kick, attacking ? 'You shoot' : 'Computer shoots');
     if (practiceScene && !done && !attacking && !animating && !soloTimer) {
       soloTimer = setTimeout(startComputerKick, 0);
     }
@@ -744,19 +785,15 @@
     renderPractice();
   }
 
-  el('practice-restart').onclick = () => {
+  function restartSolo() {
     if (activeMode === 'training') training = startPractice();
     else if (activeMode === 'keeper-training') keeperTraining = startPractice();
     else { practice = startPractice(); savePractice(); }
     practiceScene?.reset();
     animating = false;
+    showScene('practice');
     renderPractice();
-  };
-  el('practice-play-computer').onclick = () => {
-    practice = startPractice();
-    savePractice();
-    selectMode('computer');
-  };
+  }
 
   let pendingCheckout = checkoutReference;
   async function openOnline() {

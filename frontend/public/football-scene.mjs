@@ -3,8 +3,8 @@ import { goalBounds, shotBounds, placementBounds, goalZone, inside, zoneCenter, 
 const WIDTH = 1200;
 const HEIGHT = 800;
 // Map the existing game-space goal to the inside of the wide stadium goal.
-const LANDSCAPE = { left: .13, top: .19, width: .74, height: .74 * 1.5 / 2.1 };
-const PORTRAIT = { left: .19, top: .045, width: .62, height: .62 * 1.5 / 1.06 };
+const LANDSCAPE = { left: .20, top: .265, width: .60, height: .60 * 1.5 / 2.1 };
+const PORTRAIT = { left: .20, top: .16, width: .60, height: .60 * 1.5 / 1.55 };
 function cameraFor(view) {
   return {
     x: (.261 - .12 * .62 - view.left) / view.width,
@@ -21,6 +21,7 @@ const MOTION_FRAME_COUNT = 36;
 const MOTION_COLUMNS = 6;
 const FRAME_SIZE = 256;
 const CATCH_SEQUENCE_MS = 1150;
+const SHOT_RESULT_MS = 750;
 
 // Approximate glove positions in the keeper atlas, from ready stance to landing.
 const gloveAnchors = [[.50, .55], [.76, .51], [.89, .32], [.93, .31], [.94, .54]];
@@ -396,9 +397,9 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
         ballAt.x += (target.x - start.x) * out * .22;
         ballAt.y += (target.y - start.y) * out * .18;
       }
-      goalFlash = Boolean(play.outcome) && play.outcome !== 'caught' && t >= impact;
       const end = play.outcome === 'caught' ? Math.max(1, impact + CATCH_SEQUENCE_MS / play.duration) : 1;
-      if (elapsed >= end && (!play.live || play.outcome)) {
+      goalFlash = Boolean(play.outcome) && elapsed >= end;
+      if (elapsed >= end + SHOT_RESULT_MS / play.duration && (!play.live || play.outcome)) {
         const finished = play;
         play = null;
         ballPosition = { ...START_BALL };
@@ -450,13 +451,18 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
     const spin = play && !holdingBall ? Math.max(0, (now - play.started - play.duration * CONTACT) / 55) : 0;
     drawBall(Math.floor(spin), ballAt, ballSize);
 
-    if (play && goalFlash) {
-      ctx.save(); ctx.fillStyle = 'rgba(4,12,20,.82)'; ctx.strokeStyle = play.goal ? '#c9ff00' : '#f7f1df'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.roundRect(WIDTH * 0.30, HEIGHT * 0.1, WIDTH * 0.4, 76, 16); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = play.goal ? '#c9ff00' : '#fff'; ctx.font = '900 42px system-ui'; ctx.textAlign = 'center';
-      ctx.fillText(outcomeLabels[play.outcome] ?? (play.goal ? 'GOAL' : 'SAVED'), WIDTH * 0.5, HEIGHT * 0.1 + 52); ctx.restore();
-    }
     ctx.restore();
+    if (play && goalFlash) {
+      ctx.save();
+      ctx.fillStyle = '#040c14ce';
+      ctx.fillRect(0, HEIGHT * .36, WIDTH, HEIGHT * .28);
+      ctx.fillStyle = play.goal ? '#c9ff00' : '#fff';
+      ctx.font = 'italic 950 108px system-ui';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(outcomeLabels[play.outcome] ?? (play.goal ? 'GOAL' : 'SAVED'), WIDTH / 2, HEIGHT / 2, WIDTH * .9);
+      ctx.restore();
+    }
     raf = requestAnimationFrame(paint);
   }
 
