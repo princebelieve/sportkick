@@ -155,15 +155,20 @@ function start() {
     match.setSprinting(keys.has('Shift') || [...holds.values()].includes('sprint'));
   }
   function action(id, event) {
-    if (paused) return;
-    const pressing = id === 'through' && !match.state.restart && match.state.ball.owner?.side !== 0;
-    if (event && (pressing || id === 'sprint')) {
-      holds.set(event.pointerId, pressing ? 'press' : 'sprint');
+    if (paused || byId(id).hidden || byId(id).disabled) return;
+    if ((id === 'press' || id === 'sprint') && event) {
+      holds.set(event.pointerId, id);
       event.currentTarget.setPointerCapture(event.pointerId);
       changeHolds();
-    } else if (id !== 'sprint' && !pressing) match.action(id);
+      return;
+    }
+    if (id === 'press' || id === 'sprint') return;
+    const command = { restart: 'pass', throw: 'pass', clear: 'shoot' }[id] ?? id;
+    match.action(command);
   }
-  for (const id of ['pass', 'shoot', 'through', 'sprint']) {
+
+  const actionIds = ['through', 'press', 'shoot', 'slide', 'clear', 'pass', 'throw', 'restart', 'sprint'];
+  for (const id of actionIds) {
     const button = byId(id);
     button.onpointerdown = event => { event.preventDefault(); action(id, event); };
     button.onclick = event => { if (event.detail === 0) action(id); };
@@ -186,7 +191,12 @@ function start() {
     if (movement.has(event.key) || event.key === 'Shift') {
       keys.add(event.key);
       changeHolds();
-    } else if (!event.repeat && ['j', 'k', 'l'].includes(event.key)) action({ j: 'pass', k: 'shoot', l: 'through' }[event.key]);
+    } else if (!event.repeat && ['j', 'k', 'l'].includes(event.key)) {
+      const ours = match.state.ball.owner?.side === 0;
+      if (event.key === 'j') action(match.state.restart?.label === 'Kick-off' ? 'pass' : match.state.restart ? 'restart' : 'pass');
+      if (event.key === 'k') action(ours ? 'shoot' : 'slide');
+      if (event.key === 'l' && ours) action('through');
+    }
     else return;
     event.preventDefault();
   });
@@ -211,14 +221,6 @@ function start() {
     byId('break-score').textContent = match.state.score.join(' - ');
     byId('continue').textContent = next;
     byId('break').showModal();
-  }
-
-  function setButton(id, glyph, title, disabled) {
-    const button = byId(id);
-    if (button.disabled !== disabled) button.disabled = disabled;
-    if (button.lastElementChild.textContent === title) return;
-    button.firstElementChild.textContent = glyph;
-    button.lastElementChild.textContent = title;
   }
 
   engine.runRenderLoop(() => {
@@ -266,10 +268,19 @@ function start() {
     const ours = state.ball.owner?.side === 0;
     const yours = state.restart?.taker.side === 0;
     const held = ours && state.ball.held;
-    setButton('through', ours ? '\u2197' : '\u25ce', ours ? 'Through' : 'Press', Boolean(state.restart || held));
-    setButton('shoot', ours ? '\u25c9' : '\u21e2', ours ? (held ? 'Clear' : 'Shoot') : 'Slide',
-      Boolean(state.restart && (!yours || !['Free kick', 'Penalty', 'Corner kick'].includes(state.restart.label))));
-    setButton('pass', '\u2192', yours ? 'Restart' : held ? 'Throw' : 'Pass', state.restart ? !yours : !ours);
+    const kickoff = state.restart?.label === 'Kick-off';
+    const canShootRestart = yours && ['Free kick', 'Penalty', 'Corner kick'].includes(state.restart.label);
+    const visible = kickoff ? (yours ? ['pass'] : []) : state.restart
+      ? (yours ? ['restart', ...(canShootRestart ? ['shoot'] : [])] : [])
+      : [ours ? 'through' : 'press', held ? 'clear' : ours ? 'shoot' : 'slide', held ? 'throw' : 'pass', 'sprint'];
+    stick.hidden = kickoff;
+    byId('pass').classList.toggle('kickoff-action', kickoff);
+    for (const id of actionIds) {
+      const button = byId(id);
+      button.hidden = !visible.includes(id);
+      button.disabled = Boolean((state.restart && id !== 'restart' && !(id === 'shoot' && canShootRestart) && !(kickoff && yours && id === 'pass'))
+        || (id === 'pass' && !ours) || (id === 'through' && held));
+    }
     byId('result').textContent = state.score.join(' - ');
     byId('clock').textContent = Math.floor(90 - state.time) + "'";
     byId('call').textContent = state.message || '';

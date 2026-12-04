@@ -99,6 +99,7 @@ test('the tracking camera crops around play, preserves the pitch edges, and maps
 
 test('steering the automatically selected nearest defender into the ball wins it', () => {
   const match = openPlay();
+  placeBall(match, { x: 460, y: 90, looseFor: 2 });
   match.step(.23);
   match.step(.23);
   const outfield = match.state.players.filter(player => !player.keeper && player.side === 0);
@@ -165,4 +166,42 @@ test('an eleven-a-side match preserves its result across halftime and changes en
   match.step(.02);
   assert.equal(state.finished, true);
   assert.deepEqual(state.score, [1, 0]);
+});
+
+test('a human kickoff waits for Pass, and holding possession never triggers a pass', () => {
+  const match = createFriendlyMatch();
+  const taker = match.state.restart.taker;
+  match.action('shoot');
+  match.action('through');
+  for (let i = 0; i < 300; i++) match.step(.04);
+  assert.equal(match.state.restart.label, 'Kick-off');
+  assert.equal(match.state.ball.owner, taker);
+  assert.equal(match.state.stats[0].passes, 0);
+  match.action('pass');
+  assert.equal(match.state.restart, null);
+  assert.equal(match.state.stats[0].passes, 1);
+
+  const carrier = match.state.players.find(player => player.side === 0 && !player.keeper);
+  for (const player of match.state.players.filter(player => player.side === 1)) {
+    Object.assign(player, { x: 780, y: 100 });
+  }
+  Object.assign(carrier, { x: 160, y: 280 });
+  placeBall(match, { owner: carrier, x: 173, y: 280 });
+  for (let i = 0; i < 30; i++) match.step(.02, { x: 0, y: 1 });
+  assert.equal(match.state.ball.owner, carrier);
+  assert.equal(match.state.stats[0].passes, 1);
+});
+
+test('the stick direction can target a wide pass beyond a nearer forward teammate', () => {
+  const match = openPlay();
+  const [carrier, near, wide, ...others] = match.state.players.filter(player => player.side === 0 && !player.keeper);
+  Object.assign(carrier, { x: 325, y: 225 });
+  Object.assign(near, { x: 370, y: 225 });
+  Object.assign(wide, { x: 330, y: 350 });
+  for (const player of others) Object.assign(player, { x: 190, y: 120 });
+  placeBall(match, { owner: carrier, x: 338, y: 225 });
+  match.step(.02, { x: 0, y: 1 });
+  match.action('pass');
+  assert.equal(match.state.selected, wide);
+  assert.ok(match.state.ball.vy > 200);
 });

@@ -1,4 +1,4 @@
-const cacheName = 'spotkick-shell-v44';
+const cacheName = 'spotkick-shell-v45';
 const shell = ['/', '/game-audio.mjs', '/friendly-match.mjs', '/practice.mjs', '/assets/audio/entrance.mp3', '/assets/audio/crowd.mp3', '/assets/audio/kick.mp3', '/assets/audio/goal.mp3', '/assets/audio/save.mp3', '/assets/audio/miss.mp3', '/assets/audio/whistle.mp3', '/football-scene.mjs', '/football-motion.mjs', '/kick-geometry.mjs',
   '/assets/WhatsApp%20Image%202026-12-03%20at%2012.43.12%20AM.jpeg', '/assets/wide-stadium.png', '/assets/shooter-motion.webp', '/assets/keeper-motion.webp', '/assets/football.webp'];
 

@@ -81,8 +81,6 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', formatio
   const state = { players, ball, score: [0, 0], time: 90, pause: 0, message: '', finished: false, selected: null, restart: null, keeperSeconds: null,
     half: 1, halftime: false, lineups, goals: [], substitutions: [],
     stats: teams.map(() => ({ possession: 0, shots: 0, passes: 0, completed: 0, corners: 0, fouls: 0, offsides: 0 })) };
-  let actionCooldown = 0;
-  let queuedAction;
   let sprinting = false;
   let pressing = false;
   let cpuThink = 0;
@@ -92,6 +90,7 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', formatio
   let offsidePlayers = new Set();
   let lastPlayer;
   let receivingPlayer;
+  let previousPasser;
   let recoveryDelay = 0;
   let steering = { x: 0, y: 0 };
 
@@ -162,19 +161,32 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', formatio
   }
 
   function pass(player, through = false) {
-    const candidates = teams[player.side].filter(other => !other.keeper && player !== other);
     const dir = direction(player.side);
-    const target = candidates.reduce((best, teammate) => {
-      const merit = item => {
-        const range = Math.max(1, distance(player, item));
-        const aim = player.side === human ? steering.x * (item.x - player.x) + steering.y * (item.y - player.y) : 0;
-        return (item.x - player.x) * dir * (through ? .85 : .42) - range
-          + distance(nearest(1 - player.side, item), item) * .36 + 185 * aim / range;
-      };
-      return merit(teammate) > merit(best) ? teammate : best;
+    const aim = player.side === human && Math.hypot(steering.x, steering.y) > .2
+      ? steering : { x: dir, y: 0 };
+    const candidates = teams[player.side].flatMap(teammate => {
+      if (teammate === player || teammate.keeper) return [];
+      const x = teammate.x - player.x;
+      const y = teammate.y - player.y;
+      const range = Math.hypot(x, y);
+      if (range < 24 || range > 340) return [];
+      const angle = (aim.x * x + aim.y * y) / (range * Math.hypot(aim.x, aim.y));
+      const room = Math.min(90, distance(nearest(1 - player.side, teammate), teammate));
+      const returnPenalty = player.side !== human && teammate === previousPasser ? 125 : 0;
+      return [{ teammate, merit: angle * 260 - range * .62 + room * .48 - returnPenalty }];
     });
-    const destination = through ? { x: clamp(target.x + dir * 52, bounds.left, bounds.right), y: target.y } : target;
+    const target = candidates.reduce((best, item) => !best || item.merit > best.merit ? item : best, null)?.teammate;
+    if (!target) {
+      kick(player, { x: player.x + aim.x * 125, y: player.y + aim.y * 125 }, 295);
+      state.stats[player.side].passes++;
+      return;
+    }
+    const destination = through ? {
+      x: clamp(target.x + aim.x * 50, bounds.left + 8, bounds.right - 8),
+      y: clamp(target.y + aim.y * 50, bounds.top + 8, bounds.bottom - 8),
+    } : target;
     kick(player, destination, clamp(distance(player, destination) * 2.8, 215, 470));
+    previousPasser = player;
     passer = player;
     state.stats[player.side].passes++;
     if (player.side === human) {
@@ -209,17 +221,13 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', formatio
       else if (type === 'shoot' && ['Penalty', 'Free kick', 'Corner kick'].includes(label)) shoot(taker);
       return;
     }
-    if (type === 'through' && ball.owner?.side !== human) type = 'press';
-    if (actionCooldown > 0) {
-      queuedAction = type;
-      return;
-    }
+    if (!['pass', 'through', 'shoot', 'slide'].includes(type)) return;
     const player = ball.owner?.side === human ? ball.owner : state.selected;
     if (ball.owner === player) {
       if (type === 'pass' || type === 'through') pass(player, type === 'through');
-      else if (player.keeper) kick(player, { x: middle.x + direction(human) * 105, y: middle.y }, 570);
-      else shoot(player);
-    } else if (type === 'shoot' && ball.owner && ball.owner.side !== human && !ball.held
+      else if (type === 'shoot' && player.keeper) kick(player, { x: middle.x + direction(human) * 105, y: middle.y }, 570);
+      else if (type === 'shoot') shoot(player);
+    } else if ((type === 'shoot' || type === 'slide') && ball.owner && ball.owner.side !== human && !ball.held
         && distance(player, ball.owner) < (player.keeper ? 36 : 29)) {
       const holder = ball.owner;
       const behind = ((player.x - holder.x) * holder.dx + (player.y - holder.y) * holder.dy) / Math.max(1, distance(player, holder));
@@ -233,14 +241,12 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', formatio
         onCue('saved');
       }
     }
-    actionCooldown = .13;
   }
 
   function beginRestart(taker, point, label) {
     Object.assign(ball, point);
     state.restart = { taker, label, remaining: 4 };
     state.message = label + ' · ' + friendlyTeams[taker.side].name;
-    queuedAction = undefined;
     onCue('turn');
   }
 
@@ -279,15 +285,11 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', formatio
 
   function stepRestart(dt) {
     const { taker, label } = state.restart;
+    if (taker.side === human) return;
     state.restart.remaining -= dt;
-    if (taker.side !== human && state.restart.remaining <= 3.25) {
+    if (state.restart.remaining <= 3.25) {
       if (['Penalty', 'Free kick'].includes(label)) shoot(taker);
       else pass(taker);
-    } else if (taker.side === human && state.restart.remaining <= 0) {
-      if (label === 'Kick-in') restart(1 - human, ball.x, ball.y, label);
-      else if (label === 'Corner kick') goalClearance(1 - human);
-      else if (label === 'Goal clearance') keeperViolation(human, ball.y);
-      else pass(taker); // Keep short matches moving at kick-off and free kicks.
     }
   }
 
@@ -322,8 +324,7 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', formatio
           kickoffSide = 1 - scoringSide;
           state.message = friendlyTeams[scoringSide].name + ' score!';
           state.pause = 1.6;
-          queuedAction = undefined;
-          ball.vx = ball.vy = 0;
+                ball.vx = ball.vy = 0;
           onCue('goal');
         } else if (ball.lastTouch === scoringSide) {
           goalClearance(1 - scoringSide);
@@ -367,6 +368,7 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', formatio
       return;
     }
     if (state.restart) {
+      steering = input;
       stepRestart(dt);
       return;
     }
@@ -387,8 +389,7 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', formatio
       state.time = 45;
       state.halftime = true;
       state.message = 'Half time';
-      queuedAction = undefined;
-      onCue('whistle');
+        onCue('whistle');
       return;
     }
     if (state.time === 0) {
@@ -397,12 +398,6 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', formatio
       return;
     }
 
-    actionCooldown = Math.max(0, actionCooldown - dt);
-    if (actionCooldown === 0 && queuedAction) {
-      const next = queuedAction;
-      queuedAction = undefined;
-      action(next);
-    }
     cpuThink -= dt;
     steering = input;
     recoveryDelay = Math.max(0, recoveryDelay - dt);
@@ -422,8 +417,8 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', formatio
     const manual = Math.hypot(input.x, input.y) > .10;
     const pursue = pressing && !manual && ball.owner?.side !== human;
     const pace = (ball.owner === selected ? 153 : 176) * (sprinting ? 1.22 : 1);
-    const target = pursue ? ball.owner ?? ball : receivingPlayer === selected && !manual
-      ? { x: ball.x + ball.vx * .13, y: ball.y + ball.vy * .13 } : { x: selected.x + input.x * pace * dt, y: selected.y + input.y * pace * dt };
+    const target = pursue ? ball.owner ?? ball
+      : { x: selected.x + input.x * pace * dt, y: selected.y + input.y * pace * dt };
     move(selected, target, pace, dt);
     if (ball.owner === selected && ball.held) {
       const ownLine = goalX(1 - human);
@@ -875,7 +870,7 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, formation
       possession: ball.owner?.side === human, keeper: match.state.selected.keeper,
       keeperHolding: ball.owner?.side === human && ball.owner.keeper ? match.state.keeperSeconds : null,
       restart: restart ? { label: restart.label, yours: restart.taker.side === human,
-        seconds: Math.max(0, Math.ceil(restart.remaining)) } : null,
+        seconds: restart.taker.side === human ? null : Math.max(0, Math.ceil(restart.remaining)) } : null,
     };
     const next = JSON.stringify(snapshot);
     if (hud !== next) { hud = next; onHud(snapshot); }

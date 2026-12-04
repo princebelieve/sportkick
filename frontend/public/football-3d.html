@@ -16,7 +16,16 @@
   #stick{width:84px;height:84px;background:#101e2aa8;border:1px solid #cbf5ff68;border-radius:50%;touch-action:none;display:grid;place-items:center}
   #knob{width:35px;height:35px;border-radius:50%;background:#e6f5e9c9;pointer-events:none}
   .actions{display:grid;grid-template-columns:repeat(2,66px);gap:6px} .actions button{height:56px;border-radius:50%;padding:2px;font-size:.7rem}
-  .actions span{display:block;font-size:1.3rem;line-height:1;color:#dfff90}
+  .actions button{display:grid;place-content:center;justify-items:center;gap:1px;color:#e9f6fb}
+  .actions button::after{content:attr(data-caption);font-size:.52rem;line-height:1;text-transform:uppercase;letter-spacing:.025em}
+  .actions #pass.kickoff-action::after{content:none}
+  .actions svg{width:31px;height:31px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
+  .controller-symbols{position:absolute;width:0;height:0;overflow:hidden}
+  .actions{margin-left:auto}.actions #pass.kickoff-action{grid-area:1/2}
+  .actions .through-slot{grid-area:1/1}.actions .shoot-slot{grid-area:1/2}
+  .actions #pass,.actions #throw,.actions #restart{grid-area:2/1}.actions #sprint{grid-area:2/2}
+  .actions .shoot-slot{border-color:#eea082b0}.actions #sprint{border-color:#6bbbeab0}
+  .actions #pass,.actions #throw,.actions #restart{border-color:#c4e373b0}
   dialog{color:#fff;background:#112634;border:1px solid #a3d7e467;border-radius:16px;padding:24px;text-align:center;width:min(90vw,420px)} dialog::backdrop{background:#07151bb0}
   dialog button{background:#dbfc7e;color:#102219} #status{position:absolute;inset:40% 8% auto;text-align:center}
   @media (pointer:fine){#stick{visibility:hidden}}
@@ -25,13 +34,46 @@
 <canvas id="pitch" tabindex="0" aria-label="Football pitch"></canvas>
 <header><a href="/">Back</a><div id="score"><span>Comets</span><strong id="result">0 - 0</strong><span>Falcons</span><time id="clock">0'</time></div><button id="pause" type="button">Pause</button></header>
 <p id="call" role="status"></p>
+<svg class="controller-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+  <symbol id="icon-pass" viewBox="0 0 32 32">
+    <circle cx="7" cy="23" r="4"/><path d="m6 21 2 2-2 2m7-2h13m-5-5 5 5-5 5"/>
+  </symbol>
+  <symbol id="icon-through" viewBox="0 0 32 32">
+    <circle cx="7" cy="24" r="3"/><path d="M12 23c7-2 10-4 13-15m-7 4 7-4 3 7"/>
+  </symbol>
+  <symbol id="icon-shoot" viewBox="0 0 32 32">
+    <path d="M17 7h11v17h-8m-3-17v8m6-8v8m-6-3h11M4 23l10-5m-10 0 6-3"/>
+    <circle cx="17" cy="18" r="3"/>
+  </symbol>
+  <symbol id="icon-press" viewBox="0 0 32 32">
+    <circle cx="23" cy="21" r="4"/><path d="m16 8 7 6-9-1m9 1-3-8M5 21h11m-4-4 4 4-4 4"/>
+  </symbol>
+  <symbol id="icon-slide" viewBox="0 0 32 32">
+    <circle cx="8" cy="13" r="3"/><path d="m11 17 8 4 7 1m-7-1-5 5h-5m5-8 4-4h4M4 27h17"/>
+    <circle cx="28" cy="21" r="2"/>
+  </symbol>
+  <symbol id="icon-sprint" viewBox="0 0 32 32">
+    <circle cx="23" cy="7" r="3"/><path d="m21 12-5 7 6 2-4 7m-2-9-5 5H5m14-10-5-3-4 4m10-1 4 3 4-4M3 10h7M2 16h5"/>
+  </symbol>
+  <symbol id="icon-throw" viewBox="0 0 32 32">
+    <circle cx="16" cy="18" r="3"/><circle cx="23" cy="6" r="3"/><path d="m6 16 4 7h10l7-11M11 28l2-5m7 5-2-5"/>
+  </symbol>
+  <symbol id="icon-clear" viewBox="0 0 32 32">
+    <circle cx="7" cy="24" r="3"/><path d="M12 22 27 8m-8 0h8v8M13 16l5-5"/>
+  </symbol>
+</svg>
 <div class="controls">
   <div id="stick" aria-hidden="true"><div id="knob"></div></div>
   <div class="actions">
-    <button type="button" id="through"><span aria-hidden="true"></span><small></small></button>
-    <button type="button" id="shoot"><span aria-hidden="true"></span><small></small></button>
-    <button type="button" id="pass"><span aria-hidden="true"></span><small></small></button>
-    <button type="button" id="sprint"><span aria-hidden="true">&#187;</span>Sprint</button>
+    <button type="button" id="through" data-caption="Through" aria-label="Through ball" class="through-slot" hidden><svg aria-hidden="true"><use href="#icon-through"/></svg></button>
+    <button type="button" id="press" data-caption="Press" aria-label="Press" class="through-slot" hidden><svg aria-hidden="true"><use href="#icon-press"/></svg></button>
+    <button type="button" id="shoot" data-caption="Shoot" aria-label="Shoot" class="shoot-slot" hidden><svg aria-hidden="true"><use href="#icon-shoot"/></svg></button>
+    <button type="button" id="slide" data-caption="Slide" aria-label="Slide tackle" class="shoot-slot" hidden><svg aria-hidden="true"><use href="#icon-slide"/></svg></button>
+    <button type="button" id="clear" data-caption="Clear" aria-label="Clear ball" class="shoot-slot" hidden><svg aria-hidden="true"><use href="#icon-clear"/></svg></button>
+    <button type="button" id="pass" data-caption="Pass" aria-label="Pass"><svg aria-hidden="true"><use href="#icon-pass"/></svg></button>
+    <button type="button" id="throw" data-caption="Throw" aria-label="Throw to teammate" hidden><svg aria-hidden="true"><use href="#icon-throw"/></svg></button>
+    <button type="button" id="restart" data-caption="Restart" aria-label="Pass to restart" hidden><svg aria-hidden="true"><use href="#icon-pass"/></svg></button>
+    <button type="button" id="sprint" data-caption="Sprint" aria-label="Sprint" hidden><svg aria-hidden="true"><use href="#icon-sprint"/></svg></button>
   </div>
 </div>
 <dialog id="break"><h2 id="break-title"></h2><p id="break-score"></p><button id="continue" type="button"></button></dialog>

@@ -8,7 +8,7 @@ The recordings set the match standard. A stadium surrounds open play. Players ru
 
 ## Process and acceptance
 
-1. **Browser foundation.** Keep the current game available while developing at `/football-3d.html`. Run the existing football simulation in Babylon.js, add a stadium, a tracking camera, and touch and keyboard controls. Check that both inputs work together and that a match can reach full time.
+1. **Browser foundation.** Keep the current game available while developing at `/play`. Run the existing football simulation in Babylon.js, add a stadium, a tracking camera, and touch and keyboard controls. Check that both inputs work together and that a match can reach full time.
 2. **Animation and match feel.** Replace development figures with original rigged player assets. Check foot planting, transitions, dribbling, shot contact, catches, and keeper distribution at actual phone size. Profile download size and framerate on mobile Chrome and Safari.
 3. **Match presentation.** Build the lineup reveal, kickoffs, set-piece cameras, goal celebrations and replays, halftime, and the full-time result into the same client. Verify both halves and each restart.
 4. **Free invites, then wagered matches.** Add server-authoritative live multiplayer with reconnect and input validation. Test complete free matches with two devices. Verify the server result and settlement path before exposing wagering in the new client.
@@ -17,6 +17,6 @@ The browser foundation uses procedural stadium geometry and articulated developm
 
 ## First build
 
-Run `npm ci` in the `frontend` directory and use the existing frontend build with `SPOTKICK_API_ORIGIN` set. Serve `frontend/dist` and open `/football-3d.html`. On desktop, use WASD or the arrows to move, Shift to sprint, J to pass, K to shoot or slide, and L for a through ball. On touch, the stick and action buttons track separate pointers.
+Run `npm ci` in the `frontend` directory and use the existing frontend build with `SPOTKICK_API_ORIGIN` set. On Vercel, open `/play`. For a basic local static server, serve `frontend/dist` and open `/football-3d.html`. On desktop, use WASD or the arrows to move, Shift to sprint, J to pass, K to shoot or slide, and L for a through ball. On touch, the stick and action buttons track separate pointers.
 
 Verified in WebGL with an emulated landscape Chrome viewport. The joystick stayed active during a kickoff pass, and pause and resume restored control. Phone GPU performance, Safari, full-time flow in the 3D client, and online matches still need verification. The initial Babylon.js bundle is roughly 9 MB uncompressed. Bundle reduction and measured phone performance are part of the animation and match-feel milestone.

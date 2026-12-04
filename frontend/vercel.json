@@ -4,6 +4,20 @@
   "buildCommand": "node build.mjs",
   "outputDirectory": "dist",
   "rewrites": [
-    { "source": "/operations/withdrawals", "destination": "/withdrawal-review.html" }
+    {
+      "source": "/play",
+      "destination": "/football-3d.html"
+    },
+    {
+      "source": "/operations/withdrawals",
+      "destination": "/withdrawal-review.html"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/football-3d.html",
+      "destination": "/play",
+      "permanent": true
+    }
   ]
 }

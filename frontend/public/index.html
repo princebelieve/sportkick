@@ -301,6 +301,9 @@
     #open-match-keeper-help{position:absolute;inset:54px 0 auto;width:max-content;max-width:90%;margin:auto;padding:4px 8px;background:#081726e8;text-align:center;font-size:.78rem;color:var(--paper);pointer-events:none}
     .open-match-buttons{display:grid;grid-template-columns:repeat(2,minmax(64px,auto));justify-content:end;gap:6px}
     .open-match-buttons button{min-width:56px;min-height:50px;padding:3px 6px;border-radius:50%;touch-action:none;background:#0b222ed9;color:#fff;border:1px solid #c1d9e67a;font-size:.7rem}
+    #open-match-input[data-kickoff="true"] :is(.match-stick,#open-match-through,#open-match-shoot,#open-match-press),
+    #open-match-input[data-kickoff="waiting"] { visibility:hidden }
+    #open-match-input[data-kickoff="true"] .open-match-buttons {grid-template-columns:auto}
     .open-match-buttons button::before{content:attr(data-symbol);display:block;font-size:1rem;line-height:1.1;color:var(--lime)}
     .match-stick{position:relative;width:72px;height:72px;flex:none;touch-action:none;border:1px solid #ffffff40;border-radius:50%;background:#172c34}
     .match-stick::after{content:'';position:absolute;inset:22px;border-radius:50%;background:#d7ff42;transform:translate(var(--stick-x,0px),var(--stick-y,0px));pointer-events:none}
@@ -1377,6 +1380,7 @@
       onHud({ minute, half, halftime, halfStats, score, message, goal, possession, keeper, keeperHolding, restart, cinematic, introPhase }) {
         el('open-match-clock').textContent = minute + ' min / ' + (half === 1 ? '1st' : '2nd');
         el('open-match-input').setAttribute('aria-hidden', String(Boolean(cinematic || halftime)));
+        el('open-match-input').dataset.kickoff = restart?.label === 'Kick-off' ? (restart.yours ? 'true' : 'waiting') : 'false';
         const breakScreen = el('open-match-break');
         if (halftime && breakScreen.hidden) {
           el('open-match-break-score').textContent = home.name + ' ' + score.join(' - ') + ' ' + away.name;
@@ -1403,13 +1407,13 @@
             call.replaceChildren(panel);
           }
         } else {
-          call.textContent = restart?.yours ? message + ' / ' + restart.seconds + 's' : message;
+          call.textContent = message;
         }
         call.dataset.goal = String(Boolean(goal));
         el('open-match-intro').hidden = cinematic !== 'intro';
         el('open-match-cinematic').hidden = !cinematic;
         el('open-match-cinematic-label').textContent = cinematic === 'replay' ? 'Goal replay' : 'Friendly match';
-        el('open-match-pass').textContent = restart?.yours ? 'Restart' : keeperHolding !== null ? 'Throw' : 'Pass';
+        el('open-match-pass').textContent = restart?.yours ? (restart.label === 'Kick-off' ? 'Pass' : 'Restart') : keeperHolding !== null ? 'Throw' : 'Pass';
         el('open-match-shoot').textContent = restart?.label === 'Penalty' ? 'Shoot'
           : possession ? (keeper ? 'Clear' : 'Shoot') : 'Slide';
         el('open-match-press').textContent = 'Sprint';
