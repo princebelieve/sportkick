@@ -52,6 +52,39 @@
       #practice .scene-topbar,#arena .scene-topbar{gap:6px}
       #practice .scene-topbar .eyebrow,#arena .scene-topbar .eyebrow{text-align:right;letter-spacing:.06em}
     }
+    /* Gameplay HUD sits around the pitch without a surrounding page card. */
+    body[data-scene="practice"] #practice,body[data-scene="friend"] #arena{
+      background:none;border:0;border-radius:0;box-shadow:none;
+    }
+    #practice .scoreboard,#arena .scoreboard{
+      width:max-content;max-width:100%;border-radius:4px;border-color:#b9f90066;
+      background:#101b30;gap:clamp(8px,2vw,22px);
+    }
+    #practice .scoreboard .score,#arena .scoreboard .score{
+      color:#0c1503;background:var(--lime);padding:0 .42em;border-radius:3px;font-style:italic;
+    }
+    #practice .field-shell,#arena .field-shell{border:0;border-radius:2px}
+    .shot-result{
+      position:absolute;inset:0;display:grid;place-items:center;text-align:center;
+      pointer-events:none;background:#06112269;container-type:inline-size;
+    }
+    .shot-result-content{
+      display:grid;gap:clamp(3px,1.4cqw,13px);width:min(95%,680px);padding:clamp(7px,2.2cqw,23px) 5px;
+      background:linear-gradient(90deg,transparent,#121c38f5 20% 80%,transparent);
+    }
+    .shot-result-shooter,.shot-result-score{color:var(--paper);font-weight:850;font-size:clamp(.76rem,3.3cqw,1.4rem)}
+    .shot-result-outcome{
+      color:var(--lime);font-size:clamp(1.75rem,9cqw,5.6rem);font-weight:1000;font-style:italic;
+      line-height:1;letter-spacing:-.04em;text-transform:uppercase;
+    }
+    .shot-result-shooter{animation:result-name .26s ease-out both}
+    .shot-result-outcome{animation:result-hit .38s cubic-bezier(.22,.8,.25,1.2) both}
+    .shot-result-score{animation:result-name .24s .17s ease-out both}
+    @keyframes result-name{from{opacity:0;transform:translateY(7px)}}
+    @keyframes result-hit{from{opacity:0;transform:scale(.73)}}
+    @media(prefers-reduced-motion:reduce){
+      .shot-result-shooter,.shot-result-outcome,.shot-result-score{animation:none}
+    }
     .turn-overlay{
       position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;
       font-size:clamp(1rem,4.2vw,3rem);font-weight:950;text-align:center;text-transform:uppercase;
@@ -188,7 +221,7 @@
       <div><p class="eyebrow"><span id="solo-rules">Five training shots</span></p></div>
     </div>
     <div class="scoreboard" aria-label="Training match score"><span id="solo-player-label">YOU</span><b class="score" id="practice-you-score">0</b><span id="solo-dash" class="dash">–</span><b class="score" id="practice-cpu-score">0</b><span id="solo-opponent">COMPUTER</span></div>
-    <div class="field-shell"><canvas id="practice-scene" tabindex="0" aria-label="Training pitch. Tap target or use arrow keys and Enter."></canvas><div id="solo-turn" class="turn-overlay" aria-hidden="true" hidden><span></span></div><div class="field-topline"><span class="field-tag" id="field-event"><strong>LIVE</strong> · TRAINING</span><span class="field-tag">NIGHT MATCH</span></div></div>
+    <div class="field-shell"><canvas id="practice-scene" tabindex="0" aria-label="Training pitch. Tap target or use arrow keys and Enter."></canvas><div id="solo-shot-result" class="shot-result" role="status" aria-live="polite" hidden><div class="shot-result-content"><span class="shot-result-shooter"></span><strong class="shot-result-outcome"></strong><span class="shot-result-score"></span></div></div><div id="solo-turn" class="turn-overlay" aria-hidden="true" hidden><span></span></div><div class="field-topline"><span class="field-tag" id="field-event"><strong>LIVE</strong> · TRAINING</span><span class="field-tag">NIGHT MATCH</span></div></div>
     <p id="practice-aim-hint" class="aim-hint">Drag the ball to place it. Hold the goal to aim; release to shoot.</p>
     <p id="practice-call" class="callout" aria-live="polite">Loading the pitch…</p>
     <p id="practice-score" class="score-note" aria-live="polite"></p>
@@ -222,7 +255,7 @@
     <section id="arena" class="online-stage" hidden>
       <div class="scene-topbar"><button class="secondary" data-home>Leave match</button><strong>Friend match</strong><span id="match-kick-label" class="eyebrow">KICK 1 / 10</span></div>
       <div class="scoreboard" aria-label="Friend match score"><span id="match-player-one">Player 1</span><b class="score" id="match-home-score">0</b><span class="dash">–</span><b class="score" id="match-away-score">0</b><span id="match-player-two">Player 2</span></div>
-      <div class="field-shell"><canvas id="friend-scene" tabindex="0" aria-label="Match pitch. Tap target or use arrow keys and Enter."></canvas><div id="friend-turn" class="turn-overlay" aria-hidden="true" hidden><span></span></div><div class="field-topline"><span class="field-tag"><strong>LIVE</strong> · FRIEND MATCH</span><span class="field-tag">FIVE SHOTS EACH</span></div></div>
+      <div class="field-shell"><canvas id="friend-scene" tabindex="0" aria-label="Match pitch. Tap target or use arrow keys and Enter."></canvas><div id="friend-shot-result" class="shot-result" role="status" aria-live="polite" hidden><div class="shot-result-content"><span class="shot-result-shooter"></span><strong class="shot-result-outcome"></strong><span class="shot-result-score"></span></div></div><div id="friend-turn" class="turn-overlay" aria-hidden="true" hidden><span></span></div><div class="field-topline"><span class="field-tag"><strong>LIVE</strong> · FRIEND MATCH</span><span class="field-tag">FIVE SHOTS EACH</span></div></div>
       <p id="match-aim-hint" class="aim-hint" hidden>Drag the ball, then tap the goal or hold to aim.</p>
       <p id="match-call" class="callout" aria-live="polite">Loading the pitch…</p>
     </section>
@@ -326,7 +359,28 @@
     leaveSolo();
     activeMode = 'hub'; show(''); showScene('hub');
   });
-  mountFootballScene(el('practice-scene'), finishSoloKick, takePracticeKick).then(scene => { practiceScene = scene; renderPractice(); })
+  const shotLabels = { goal: 'Goal!', caught: 'Caught!', saved: 'Saved!', wide: 'Wide!', over: 'Over the bar!' };
+  function showShotResult(id, shot, describe) {
+    const overlay = el(id);
+    if (!shot) { overlay.hidden = true; return; }
+    const { shooter, score } = describe(shot);
+    overlay.querySelector('.shot-result-shooter').textContent = shooter;
+    overlay.querySelector('.shot-result-outcome').textContent = shotLabels[shot.outcome] ?? (shot.goal ? 'Goal!' : 'Saved!');
+    overlay.querySelector('.shot-result-score').textContent = score;
+    overlay.hidden = false;
+  }
+  function soloShotResult(shot) {
+    const shooter = shot.soloSide === 'computer' ? 'Computer' : 'You';
+    if (activeMode === 'training') return { shooter, score: 'You ' + (training.player + Number(shot.goal)) + ' / 5 goals' };
+    if (activeMode === 'keeper-training') {
+      const saved = shot.outcome === 'saved' || shot.outcome === 'caught';
+      return { shooter, score: 'You ' + (keeperTraining.player + Number(saved)) + ' / 5 saves' };
+    }
+    return { shooter, score: 'You ' + (practice.player + Number(shot.goal && shooter === 'You')) +
+      ' – Computer ' + (practice.computer + Number(shot.goal && shooter === 'Computer')) };
+  }
+  mountFootballScene(el('practice-scene'), finishSoloKick, takePracticeKick,
+    shot => showShotResult('solo-shot-result', shot, soloShotResult)).then(scene => { practiceScene = scene; renderPractice(); })
     .catch(() => { el('practice-call').textContent = 'The pitch could not load. Reload to try again.'; });
   mountFootballScene(el('friend-scene'), action => {
     friendAnimating = false;
@@ -348,7 +402,7 @@
         if (activeMode === 'friend') renderMatch();
       }
     });
-  }).then(scene => {
+  }, shot => showShotResult('friend-shot-result', shot, result => result.resultCard)).then(scene => {
     friendScene = scene;
     if (activeMode === 'friend' && room) renderMatch();
   }).catch(() => {
@@ -521,8 +575,13 @@
     if (next.status === 'finished' && friendScene) finalAnimationPending = true;
     const kick = next.kicks.at(-1);
     const attacking = kick.shooter === next.side;
+    const goals = side => next.kicks.filter(item => item.shooter === side && item.goal).length;
+    const resultCard = {
+      shooter: kick.shooter === 'home' ? 'Player 1' : 'Player 2',
+      score: 'Player 1 ' + goals('home') + ' – Player 2 ' + goals('away'),
+    };
     friendAnimating = Boolean(friendScene);
-    if (kick.startsAt && friendScene?.finishLiveKick(kick)) return;
+    if (kick.startsAt && friendScene?.finishLiveKick({ ...kick, resultCard })) return;
     friendScene?.playAction({
       zone: kick.shotZone ?? 4,
       keeperZone: kick.diveZone ?? 4,
@@ -537,6 +596,7 @@
       diveForce: kick.diveForce,
       impactPhase: kick.impactPhase,
       goal: kick.goal,
+      resultCard,
       attacking,
     });
 

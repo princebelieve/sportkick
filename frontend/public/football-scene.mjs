@@ -16,12 +16,11 @@ function cameraFor(view) {
 const START_BALL = { x: WIDTH * 0.41, y: HEIGHT * 0.91 };
 const { contact: CONTACT } = kickTimeline;
 
-const outcomeLabels = { goal: 'GOAL', caught: 'CAUGHT', saved: 'SAVED', wide: 'WIDE', over: 'OVER THE BAR' };
 const MOTION_FRAME_COUNT = 36;
 const MOTION_COLUMNS = 6;
 const FRAME_SIZE = 256;
 const CATCH_SEQUENCE_MS = 1150;
-const SHOT_RESULT_MS = 750;
+const SHOT_RESULT_MS = 1250;
 
 // Approximate glove positions in the keeper atlas, from ready stance to landing.
 const gloveAnchors = [[.50, .55], [.76, .51], [.89, .32], [.93, .31], [.94, .54]];
@@ -126,7 +125,7 @@ function cutoutStrip(bitmap, columns) {
   return { canvas, frameWidth, frameHeight: canvas.height, columns, bounds };
 }
 
-export async function mountFootballScene(canvas, onFinish = () => {}, onInput = () => {}) {
+export async function mountFootballScene(canvas, onFinish = () => {}, onInput = () => {}, onResult = () => {}) {
   const ctx = canvas.getContext('2d');
   const portrait = window.matchMedia('(max-width:600px) and (orientation:portrait)');
   canvas.width = WIDTH;
@@ -313,7 +312,6 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
     let keeperTime = 0;
     let keeperFlip = false;
     let ballAt = ballPosition;
-    let goalFlash = false;
     let holdingBall = false;
     let ballSize = 50;
     const keeperSize = HEIGHT * .37;
@@ -398,11 +396,15 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
         ballAt.y += (target.y - start.y) * out * .18;
       }
       const end = play.outcome === 'caught' ? Math.max(1, impact + CATCH_SEQUENCE_MS / play.duration) : 1;
-      goalFlash = Boolean(play.outcome) && elapsed >= end;
-      if (elapsed >= end + SHOT_RESULT_MS / play.duration && (!play.live || play.outcome)) {
+      if (play.outcome && elapsed >= end && play.resultShownAt === undefined) {
+        play.resultShownAt = now;
+        onResult(play);
+      }
+      if (now - play.resultShownAt >= SHOT_RESULT_MS) {
         const finished = play;
         play = null;
         ballPosition = { ...START_BALL };
+        onResult(null);
         onFinish(finished);
       }
     }
@@ -452,17 +454,6 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
     drawBall(Math.floor(spin), ballAt, ballSize);
 
     ctx.restore();
-    if (play && goalFlash) {
-      ctx.save();
-      ctx.fillStyle = '#040c14ce';
-      ctx.fillRect(0, HEIGHT * .36, WIDTH, HEIGHT * .28);
-      ctx.fillStyle = play.goal ? '#c9ff00' : '#fff';
-      ctx.font = 'italic 950 108px system-ui';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(outcomeLabels[play.outcome] ?? (play.goal ? 'GOAL' : 'SAVED'), WIDTH / 2, HEIGHT / 2, WIDTH * .9);
-      ctx.restore();
-    }
     raf = requestAnimationFrame(paint);
   }
 
@@ -476,6 +467,7 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
       keyboardZone = null;
     },
     reset() {
+      onResult(null);
       ballPosition = { ...START_BALL };
       play = null;
       gesture = null;
@@ -512,7 +504,7 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
       if (play?.live !== kick.startsAt) return false;
       Object.assign(play, {
         aim: toCanvasPoint(kick.aim), diveAim: kick.diveAim, diveAt: kick.diveAt, diveForce: kick.diveForce,
-        impactPhase: kick.impactPhase, outcome: kick.outcome, goal: kick.goal,
+        impactPhase: kick.impactPhase, outcome: kick.outcome, goal: kick.goal, resultCard: kick.resultCard,
       });
       this.setInputMode('disabled');
       return true;
