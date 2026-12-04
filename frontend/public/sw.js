@@ -1,9 +1,9 @@
-const cacheName = 'spotkick-shell-v24';
+const cacheName = 'spotkick-shell-v25';
 const shell = ['/', '/practice.mjs', '/football-scene.mjs', '/kick-geometry.mjs',
   '/assets/WhatsApp%20Image%202026-12-03%20at%2012.43.12%20AM.jpeg', '/assets/wide-stadium.png', '/assets/shooter-motion.webp', '/assets/keeper-motion.webp', '/assets/football.webp'];
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(shell)));
+  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(shell)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', event => {
@@ -19,6 +19,14 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET' || url.origin !== self.location.origin || !shell.includes(url.pathname)) return;
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
+    if (event.request.mode === 'navigate') {
+      try {
+        const response = await fetch(event.request, { cache: 'no-cache' });
+        if (response.ok || response.status < 500) return response;
+      } catch {
+        // The installed shell can still start without a connection.
+      }
+    }
     return await cache.match(url.pathname) ?? fetch(event.request);
   })());
 });

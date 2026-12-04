@@ -91,6 +91,23 @@
       color:var(--paper);
     }
     .turn-overlay span{padding:.3em .85em;background:#051218ec;border-radius:5px}
+    body[data-scene="result"]{
+      background:linear-gradient(#071020b8,#071020fa),url('/assets/wide-stadium.png') center/cover fixed;
+    }
+    body[data-scene="result"] main{margin-block:0}
+    #match-result{
+      min-height:100dvh;margin:0;padding:20px 0;border:0;background:none;box-shadow:none;
+    }
+    .result-summary{
+      width:min(580px,calc(100vw - 32px));display:grid;justify-items:center;gap:clamp(8px,2.3dvh,20px);
+      padding:clamp(18px,4vw,44px);border-radius:16px;border:1px solid #62769b;
+      background:linear-gradient(155deg,#172c4ef7,#101b34f5);box-shadow:0 24px 80px #0009;
+    }
+    .result-summary[data-outcome="win"]{border-color:var(--lime)}
+    .result-summary[data-outcome="win"] #result-title{color:var(--lime)}
+    #result-score{font-size:clamp(1.3rem,5.3vw,2.65rem);line-height:1.18}
+    .result-options{display:grid;gap:10px;width:min(100%,320px)}
+    #result-actions{display:grid;justify-content:stretch}
     #result-title{font-size:clamp(2.5rem,8vw,6rem);line-height:1.05}
     body[data-scene="title"],body[data-scene="hub"]{
       background:linear-gradient(90deg,#04100df5,#071811a6 52%,#05100a26),
@@ -259,11 +276,18 @@
       <p id="match-aim-hint" class="aim-hint" hidden>Drag the ball, then tap the goal or hold to aim.</p>
       <p id="match-call" class="callout" aria-live="polite">Loading the pitch…</p>
     </section>
-    <section id="match-result" class="result-screen" hidden>
-      <div class="scene-topbar"><button class="secondary" data-home>Back to game hub</button><strong>Full time</strong></div>
-      <div class="result-mark">🏆</div><p class="eyebrow">Match result</p><h2 id="result-title">You win</h2>
-      <div class="result-score" id="result-score">0 – 0</div>
-      <p id="result-info" aria-live="polite"></p><div id="result-actions" class="actions"></div>
+    <section id="match-result" class="result-screen" aria-labelledby="result-title" hidden>
+      <div id="result-summary" class="result-summary">
+        <div id="result-trophy" class="result-mark" aria-hidden="true" hidden>🏆</div>
+        <p id="result-stage" class="eyebrow">Full time</p>
+        <h2 id="result-title" tabindex="-1"></h2>
+        <div class="result-score" id="result-score"></div>
+        <p id="result-info"></p>
+        <div class="result-options">
+          <div id="result-actions"></div>
+          <button class="secondary" type="button" id="result-menu">Return to main menu</button>
+        </div>
+      </div>
     </section>
     <section id="wallet-overview" hidden>
       <p id="mode"></p>
@@ -340,6 +364,30 @@
     const cue = overlay.animate([{ opacity: 1 }, { opacity: 1, offset: .74 }, { opacity: 0 }], 650);
     cue.onfinish = () => { overlay.hidden = true; };
   }
+  function showResult({ title, score, info, outcome, stage = 'Full time' }) {
+    const alreadyOpen = document.body.dataset.scene === 'result';
+    el('result-summary').dataset.outcome = outcome;
+    el('result-trophy').hidden = outcome !== 'win';
+    el('result-stage').textContent = stage;
+    el('result-title').textContent = title;
+    el('result-score').textContent = score;
+    el('result-info').textContent = info;
+    el('result-info').hidden = !info;
+    showScene('result');
+    if (!alreadyOpen) el('result-title').focus();
+  }
+  el('result-menu').onclick = () => {
+    leaveSolo();
+    if (activeMode === 'friend') {
+      room = null;
+      matchId = null;
+      history.replaceState(null, '', location.pathname);
+    }
+    activeMode = 'hub';
+    show('');
+    showScene('hub');
+    el('play-heading').focus();
+  };
   function showScene(scene) {
     if (scene !== 'practice') delete el('solo-turn').dataset.kick;
     if (scene !== 'friend') delete el('friend-turn').dataset.kick;
@@ -506,10 +554,8 @@
       }, actions);
       action('Cancel challenge', () => changeMatch('cancel'), actions);
     } else if (room.status === 'cancelled') {
-      showScene('result');
-      el('result-title').textContent = 'Challenge cancelled';
-      el('result-score').textContent = '—';
-      el('result-info').textContent = 'The match was cancelled before kick-off.';
+      showResult({ title: 'Challenge cancelled', score: '', info: 'The match was cancelled before kick-off.',
+        outcome: 'cancelled', stage: 'Friend match' });
       el('result-actions').replaceChildren();
       action('Create another challenge', () => {
         room = null; matchId = null; history.replaceState(null, '', location.pathname);
@@ -520,7 +566,7 @@
       const tally = side => visibleKicks.filter(kick => kick.shooter === side && kick.goal).length;
       const homeScore = tally('home');
       const awayScore = tally('away');
-      const score = (room.side === 'home' ? [homeScore, awayScore] : [awayScore, homeScore]).join(' – ');
+      const score = 'Player 1 ' + homeScore + ' – Player 2 ' + awayScore;
       const displayedShooter = friendAnimating ? room.kicks.at(-1).shooter : room.kicks.length % 2 ? 'away' : 'home';
       const shooterName = displayedShooter === 'home' ? 'Player 1' : 'Player 2';
       el('match-kick-label').textContent = 'KICK ' + (visibleKicks.length + 1) + ' / 10 · ' + shooterName + ' shooting';
@@ -536,12 +582,10 @@
           el('match-aim-hint').hidden = true;
           return;
         }
-        showScene('result');
-        el('result-title').textContent = result;
-        el('result-score').textContent = score;
-        el('result-info').textContent = 'Full time under the floodlights.' + walletResult;
+        showResult({ title: result, score, info: walletResult.slice(3),
+          outcome: room.winner === 'draw' ? 'draw' : room.winner === room.side ? 'win' : 'loss' });
         el('result-actions').replaceChildren();
-        action('Play another match', () => {
+        action('Play again', () => {
           room = null; matchId = null; history.replaceState(null, '', location.pathname);
           showScene('challenge-setup');
         }, el('result-actions'));
@@ -655,7 +699,12 @@
       ({ token } = await api(event.submitter.value, form));
       sessionStorage.setItem('spotkick-session', token);
       el('auth').reset();
-      await openOnline();
+      try {
+        await openOnline();
+      } catch (error) {
+        showScene('hub');
+        show('Signed in. Could not open ' + (activeMode === 'wallet' ? 'the wallet' : 'the match') + '. ' + error.message);
+      }
     });
   };
   el('logout').onclick = () => {
@@ -771,11 +820,13 @@
     el('practice-call').textContent = !practiceScene ? 'Loading the pitch…'
       : done ? 'Full time' : attacking ? animating ? 'Playing the kick…' : 'Your turn · Shoot' : 'Get ready to dive';
     if (done) {
-      showScene('result');
-      el('result-title').textContent = trainingMode ? 'Practice complete'
-        : player === computer ? 'Draw' : player > computer ? 'You won' : 'Computer wins';
-      el('result-score').textContent = trainingMode ? player + ' / 5' : player + ' – ' + computer;
-      el('result-info').textContent = trainingMode ? (keepingDrill ? 'Shots saved' : 'Goals scored') : 'Full time';
+      showResult({
+        title: trainingMode ? 'Practice complete' : player === computer ? 'Draw' : player > computer ? 'You won' : 'Computer wins',
+        score: trainingMode ? player + ' / 5' : 'You ' + player + ' – Computer ' + computer,
+        info: trainingMode ? (keepingDrill ? 'Shots saved' : 'Goals scored') : '',
+        outcome: trainingMode ? 'practice' : player === computer ? 'draw' : player > computer ? 'win' : 'loss',
+        stage: trainingMode ? (keepingDrill ? 'Goalkeeper practice' : 'Shooting practice') : 'Full time',
+      });
       const actions = el('result-actions');
       const replay = document.createElement('button');
       replay.textContent = 'Play again';
@@ -859,6 +910,11 @@
   async function openOnline() {
     if (!token) {
       showScene('account');
+      return;
+    }
+    if (activeMode === 'friend') {
+      if (matchId) await refreshMatch();
+      else showScene('challenge-setup');
       return;
     }
     await renderWallet();
