@@ -207,24 +207,26 @@
         animation:primary-breath 3.8s .45s ease-in-out infinite;
       }
       #hub h2,#hub .hub-actions button,#hub .game-settings,#wallet-tab{
-        animation:menu-enter .36s var(--menu-delay,0ms) cubic-bezier(.2,.8,.25,1) backwards;
+        animation:menu-enter .52s var(--menu-delay,0ms) cubic-bezier(.21,.72,.26,1) backwards;
       }
       #hub .hub-actions button{
-        animation:menu-enter .36s var(--menu-delay) cubic-bezier(.2,.8,.25,1) backwards,
-          mode-breath 4.6s calc(var(--menu-delay) + .45s) ease-in-out infinite;
+        animation:menu-enter .52s var(--menu-delay) cubic-bezier(.21,.72,.26,1) backwards,
+          mode-breath 4.6s calc(var(--menu-delay) + .65s) ease-in-out infinite;
       }
-      #hub .hub-actions button:nth-child(1){--menu-delay:65ms}
-      #hub .hub-actions button:nth-child(2){--menu-delay:125ms}
-      #hub .hub-actions button:nth-child(3){--menu-delay:185ms}
-      #hub .hub-actions button:nth-child(4){--menu-delay:245ms}
-      #hub .game-settings{--menu-delay:295ms}
-      #wallet-tab{--menu-delay:345ms}
+      #hub .hub-actions button:nth-child(1){--menu-delay:120ms}
+      #hub .hub-actions button:nth-child(2){--menu-delay:260ms}
+      #hub .hub-actions button:nth-child(3){--menu-delay:400ms}
+      #hub .hub-actions button:nth-child(4){--menu-delay:540ms}
+      #hub .game-settings{--menu-delay:650ms}
+      #wallet-tab{--menu-delay:740ms}
       #hub :is(button,details):focus-within,#start-game:is(:hover,:focus-visible,:active),
       #result-actions button:is(:hover,:focus-visible,:active){animation:none}
     }
     @keyframes menu-enter{
-      from{opacity:0;transform:translateY(10px)}
-      to{opacity:1;transform:translateY(0)}
+      0%{opacity:0;transform:translateX(-58px);clip-path:inset(0 100% 0 0)}
+      38%{opacity:1}
+      72%{transform:translateX(3px);clip-path:inset(0 0 0 0)}
+      100%{opacity:1;transform:translateX(0);clip-path:inset(0 0 0 0)}
     }
     @keyframes primary-breath{
       0%,100%{scale:1;box-shadow:0 7px 20px #8cc40024}
