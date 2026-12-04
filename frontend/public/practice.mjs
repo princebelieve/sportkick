@@ -24,16 +24,19 @@ function clampPoint(point) {
   };
 }
 
-export function computerDive(target, random = Math.random) {
-  if (random() < .58) {
-    return clampPoint({ x: target.x + (random() - .5) * .23, y: target.y + (random() - .5) * .23 });
+export function computerDive(target, random = Math.random, difficulty = 'normal') {
+  const readChance = difficulty === 'easy' ? .32 : difficulty === 'hard' ? .82 : .58;
+  const spread = difficulty === 'easy' ? .37 : difficulty === 'hard' ? .12 : .23;
+  if (random() < readChance) {
+    return clampPoint({ x: target.x + (random() - .5) * spread, y: target.y + (random() - .5) * spread });
   }
   return { x: .22 + random() * .57, y: .38 + random() * .38 };
 }
 
-export function computerShot(random = Math.random) {
-  const onTarget = random() < .87;
+export function computerShot(random = Math.random, difficulty = 'normal') {
+  const onTarget = random() < (difficulty === 'easy' ? .72 : difficulty === 'hard' ? .97 : .87);
   if (!onTarget) return random() < .5 ? { x: .28 + random() * .44, y: .22 } : { x: random() < .5 ? .06 : .94, y: .43 + random() * .32 };
+  if (difficulty === 'hard') return { x: random() < .5 ? .16 + random() * .16 : .69 + random() * .16, y: .35 + random() * .45 };
   return { x: .20 + random() * .60, y: .37 + random() * .40 };
 }
 

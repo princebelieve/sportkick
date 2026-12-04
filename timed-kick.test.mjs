@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { kickTimeline, simulateKick } from './frontend/public/kick-geometry.mjs';
+import { kickTimeline, kickArrival, simulateKick } from './frontend/public/kick-geometry.mjs';
 import { matchService } from './matches.mjs';
 
 const point = { x: .78, y: .44 };
@@ -28,16 +28,23 @@ test('server owns the shot clock, hides the target until contact, and commits ex
   const match = matchService({ store, transaction: fn => fn(store), mode: 'test', HttpError, now: () => time });
   const move = { id, kick: 0, spot: 2, aim: point };
   await assert.rejects(match('pick', { id: 'b' }, move), /Wait for the shooter/);
-  const shot = await match('pick', { id: 'a' }, { ...move, ball });
+  await assert.rejects(match('pick', { id: 'a' }, { ...move, ball, speed: 9 }), /valid action speed/);
+  const shot = await match('pick', { id: 'a' }, { ...move, ball, speed: .9 });
   const start = shot.liveKick.startsAt;
   assert.equal((await match('view', { id: 'b' }, { id })).liveKick.aim, undefined);
   time = start + kickTimeline.duration * .48;
-  const dive = await match('pick', { id: 'b' }, { ...move, diveAt: .01 });
+  const dive = await match('pick', { id: 'b' }, { ...move, diveAt: .01, speed: 1.2 });
   assert.deepEqual(dive.liveKick.aim, point);
   assert.equal(dive.liveKick.visibleDive.diveAt, .48);
+  assert.equal(dive.liveKick.shotSpeed, .9);
+  assert.equal(dive.liveKick.visibleDive.speed, 1.2);
   assert.equal(dive.kicks.length, 0);
   time = start + kickTimeline.duration * kickTimeline.arrival + 1;
+  assert.equal((await match('view', { id: 'a' }, { id })).kicks.length, 0);
+  time = start + kickTimeline.duration * kickArrival(point, .9) + 1;
   const settled = await match('view', { id: 'a' }, { id });
+  assert.equal(settled.kicks[0].shotSpeed, .9);
+  assert.equal(settled.kicks[0].diveSpeed, 1.2);
   assert.equal(settled.kicks[0].outcome, 'caught');
   assert.equal((await match('view', { id: 'b' }, { id })).kicks.length, 1);
 });

@@ -30,7 +30,7 @@ export function matchService({ store, transaction, record, balance, lockPlayers,
       opponentReady: room.picks[opponent] !== undefined, winner: room.winner,
       ...(live && { liveKick: { startsAt: live.startsAt, serverNow: time, shooter: live.shooter,
         ball: live.shot.ball, diveLocked: Boolean(live.keeper),
-        ...(side === live.shooter || time >= live.startsAt + kickTimeline.duration * kickTimeline.contact ? { aim: live.shot.aim } : {}),
+        ...(side === live.shooter || time >= live.startsAt + kickTimeline.duration * kickTimeline.contact ? { aim: live.shot.aim, shotSpeed: live.shot.speed } : {}),
         ...(live.keeper && (side !== live.shooter || time >= live.startsAt + kickTimeline.duration * kickTimeline.contact) ? { visibleDive: live.keeper } : {}),
       } }),
     };
@@ -62,7 +62,7 @@ export function matchService({ store, transaction, record, balance, lockPlayers,
     if (action === 'view') {
       const room = await store.collection('matches').findOne(filter);
       if (!room) throw new HttpError(404, 'Match not found.');
-      const arrivalAt = room.liveShot && room.liveShot.startsAt + kickTimeline.duration * kickArrival(room.liveShot.shot.aim);
+      const arrivalAt = room.liveShot && room.liveShot.startsAt + kickTimeline.duration * kickArrival(room.liveShot.shot.aim, room.liveShot.shot.speed);
       if (!arrivalAt || now() < arrivalAt || !view(room, player.id).side) return view(room, player.id);
     }
     return transaction(async db => {
@@ -85,7 +85,7 @@ export function matchService({ store, transaction, record, balance, lockPlayers,
         await db.collection('matches').updateOne(filter, { $set: { status: 'cancelled' } }, db.options);
         return view({ ...room, status: 'cancelled' }, player.id);
       }
-      if (room.liveShot && current.side && now() >= room.liveShot.startsAt + kickTimeline.duration * kickArrival(room.liveShot.shot.aim)) {
+      if (room.liveShot && current.side && now() >= room.liveShot.startsAt + kickTimeline.duration * kickArrival(room.liveShot.shot.aim, room.liveShot.shot.speed)) {
         return completeTimedKick(db, filter, room, player.id);
       }
       if (action === 'view') return current;
@@ -93,6 +93,10 @@ export function matchService({ store, transaction, record, balance, lockPlayers,
       if (!Number.isInteger(body.spot) || body.spot < 0 || body.spot > 5) throw new HttpError(400, 'Pick a goal zone.');
       if (body.kick !== room.kicks.length || room.picks[current.side] !== undefined) return current;
       const shooter = room.kicks.length % 2 ? 'away' : 'home';
+      const { speed } = body;
+      if (speed !== undefined && (!body.aim || ![.9, 1, 1.2].includes(speed))) {
+        throw new HttpError(400, 'Choose a valid action speed.');
+      }
       let pick;
       if (current.side === shooter) {
         const event = body.event ?? 'open';
@@ -119,6 +123,7 @@ export function matchService({ store, transaction, record, balance, lockPlayers,
         }
         pick = { spot: body.spot, keeperPlan, ...(aim && { aim: { x: aim.x, y: aim.y } }), ...(force !== undefined && { force }) };
       }
+      if (speed !== undefined) pick.speed = speed;
       if (room.liveShot) {
         if (current.side === shooter || room.liveShot.keeper) return current;
         if (!pick.aim) throw new HttpError(400, 'Aim the dive before submitting.');
@@ -170,6 +175,8 @@ export function matchService({ store, transaction, record, balance, lockPlayers,
     const kicks = [...room.kicks, {
       ...result, shooter, goal: result.outcome === 'goal', shotZone: shot.spot,
       diveZone: dive.spot, aim: shot.aim, ball: shot.ball,
+      ...(shot.speed !== undefined && { shotSpeed: shot.speed }),
+      ...(dive.speed !== undefined && { diveSpeed: dive.speed }),
       ...(dive.aim && { diveAim: dive.aim }),
       ...(dive.diveAt !== undefined && { diveAt: dive.diveAt }),
       ...(dive.force !== undefined && { diveForce: dive.force }), startsAt,
