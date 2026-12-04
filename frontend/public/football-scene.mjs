@@ -219,7 +219,14 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
       play.diveForce = force;
       play.localDiveAt = (performance.now() - play.started) / play.duration;
     }
-    else inputHandler(detail);
+    else {
+      if (play?.live) {
+        play.previewDive = {
+          aim: detail.aim, force, at: (performance.now() - play.started) / play.duration,
+        };
+      }
+      inputHandler(detail);
+    }
   }
 
   function pointerDown(event) {
@@ -258,6 +265,13 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
     event.preventDefault();
   }
 
+  function finishDiveGesture(current) {
+    const distance = Math.hypot((current.target.x - current.start.x) / WIDTH, (current.target.y - current.start.y) / HEIGHT);
+    const seconds = Math.max(.05, (performance.now() - current.started) / 1000);
+    const force = distance < .025 ? 1 : Math.min(1, .4 + distance / seconds * .48);
+    emitDive(current.target, force);
+  }
+
   function pointerUp(event) {
     if (!gesture || gesture.pointer !== event.pointerId) return;
     const current = gesture;
@@ -270,10 +284,7 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
       emitShot(current.target);
     } else if (current.kind === 'keeper-aim') {
       current.target = keeperTarget(point);
-      const distance = Math.hypot((current.target.x - current.start.x) / WIDTH, (current.target.y - current.start.y) / HEIGHT);
-      const seconds = Math.max(.05, (performance.now() - current.started) / 1000);
-      const force = distance < .025 ? 1 : Math.min(1, .4 + distance / seconds * .48);
-      emitDive(current.target, force);
+      finishDiveGesture(current);
     } else gesture = null;
     event.preventDefault();
   }
@@ -310,6 +321,7 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
     ctx.transform(CAMERA.sx, 0, 0, CAMERA.sy, WIDTH * CAMERA.x, HEIGHT * CAMERA.y);
 
     let keeperTime = 0;
+    let standingReaction = 0;
     let keeperFlip = false;
     let ballAt = ballPosition;
     let holdingBall = false;
@@ -324,7 +336,10 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
       const aim = play.aim && normalizedPoint(play.aim);
       const arrival = kickArrival(aim);
       const t = Math.max(0, Math.min(play.live && !play.outcome ? arrival : 1, elapsed));
-      if (play.chooseDive && t >= CONTACT && (play.diveAim || t >= arrival - .025)) {
+      if (play.chooseDive && t >= arrival && gesture?.kind === 'keeper-aim') {
+        finishDiveGesture(gesture);
+      }
+      if (play.chooseDive && t >= CONTACT && (play.diveAim || t >= arrival)) {
         const heldCenter = !play.diveAim;
         const diveAim = play.diveAim ?? zoneCenter(4);
         const diveAt = play.localDiveAt ?? Infinity;
@@ -349,20 +364,27 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
       ctx.restore();
 
       const diveZone = play.keeperZone ?? 4;
-      const selected = play.diveAim ?? zoneCenter(diveZone);
-      const diveAt = play.diveAt ?? (play.live || play.timed ? Infinity : CONTACT);
+      const selected = play.diveAim ?? play.previewDive?.aim ?? zoneCenter(diveZone);
+      const diveAt = play.diveAt ?? play.previewDive?.at ?? (play.live || play.timed ? Infinity : CONTACT);
+      const force = play.diveForce ?? play.previewDive?.force ?? 1;
       const impact = play.impactPhase ?? arrival;
       const madeSave = play.outcome === 'caught' || play.outcome === 'saved';
       const clock = madeSave ? Math.min(t, impact) : t;
-      const dive = diveProgress(diveAt, clock, play.diveForce);
-      const glove = glovesAtPhase(selected, diveAt, clock, play.diveForce);
+      const dive = diveProgress(diveAt, clock, force);
+      const glove = glovesAtPhase(selected, diveAt, clock, force);
       const movingGlove = toCanvasPoint(glove);
       const strike = toCanvasPoint(ballAtPhase(normalizedPoint(start), normalizedPoint(target), impact));
       const flightEnd = play.live && !play.aim ? CONTACT : clock;
       const flight = Math.max(0, Math.min(1, (flightEnd - CONTACT) / (arrival - CONTACT)));
       const reaching = !isStandingReach(selected);
       const lowDive = reaching && isGroundShot(selected);
-      keeperTime = reaching ? Math.min(1, dive * (lowDive ? 1 : .52 + .29 * (play.diveForce ?? 1))) : 0;
+      if (madeSave && (!reaching || dive === 0)) {
+        const age = (elapsed - impact) * play.duration;
+        const brace = Math.max(0, 1 - Math.abs(age - 35) / 150);
+        const hold = play.outcome === 'caught' && age >= 0 ? .22 * Math.max(0, 1 - age / 540) : 0;
+        standingReaction = Math.max(brace, hold);
+      }
+      keeperTime = reaching ? Math.min(1, dive * (lowDive ? 1 : .52 + .29 * force)) : 0;
       keeperFlip = reaching && selected.x < readyGloves.x;
       const anchor = gloveAnchor(keeperTime, keeperFlip);
       keeperLeft = movingGlove.x - keeperSize * anchor.x;
@@ -415,7 +437,7 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
       // Extend the ready pose above the gloves while preserving the hands and feet.
       const gloveRow = Math.round(FRAME_SIZE * gloveAnchors[0][1]);
       const upper = keeperSize * gloveRow / FRAME_SIZE;
-      const extra = upper * .27;
+      const extra = upper * (.27 - .35 * standingReaction);
       ctx.drawImage(keeperImage, 0, 0, FRAME_SIZE, gloveRow,
         keeperLeft, keeperTop - extra, keeperSize, upper + extra);
       ctx.drawImage(keeperImage, 0, gloveRow, FRAME_SIZE, FRAME_SIZE - gloveRow,
@@ -473,6 +495,7 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
     setInputMode(mode, handler = inputHandler) {
       inputHandler = handler;
       if (inputMode === mode) return;
+      if (mode === 'keeper' && play?.live) play.previewDive = null;
       inputMode = mode;
       gesture = null;
       keyboardZone = null;
@@ -505,6 +528,7 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
       }
       if (kick.aim) play.aim = toCanvasPoint(kick.aim);
       if (kick.visibleDive) {
+        play.previewDive = null;
         play.diveAim = kick.visibleDive.aim;
         play.diveAt = kick.visibleDive.diveAt;
         play.diveForce = kick.visibleDive.force;
@@ -514,6 +538,7 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
     finishLiveKick(kick) {
       if (play?.live !== kick.startsAt) return false;
       Object.assign(play, {
+        previewDive: null,
         aim: toCanvasPoint(kick.aim), diveAim: kick.diveAim, diveAt: kick.diveAt, diveForce: kick.diveForce,
         impactPhase: kick.impactPhase, outcome: kick.outcome, goal: kick.goal, resultCard: kick.resultCard,
       });
