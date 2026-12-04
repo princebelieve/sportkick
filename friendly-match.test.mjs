@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFriendlyMatch } from './frontend/public/friendly-match.mjs';
+import { createFriendlyCamera, createFriendlyMatch } from './frontend/public/friendly-match.mjs';
 
 function openPlay() {
   const match = createFriendlyMatch();
@@ -78,4 +78,23 @@ test('a tackle from behind gives a free kick, or a penalty in the defending box'
     assert.equal(match.state.restart.label, x === 130 ? 'Penalty' : 'Free kick');
     assert.equal(match.state.restart.taker.side, 1);
   }
+});
+
+test('the tracking camera crops around play, preserves the pitch edges, and maps taps in both orientations', () => {
+  const camera = createFriendlyCamera();
+  for (let i = 0; i < 50; i++) camera.update(.04, { ball: { x: 895, y: 235 }, selected: null, wide: false });
+  const { x, y, zoom } = camera.state;
+  assert.ok(zoom > 1.45);
+  assert.ok(x > 620 && x + 480 / zoom <= 960 + 1e-9);
+  assert.ok(y - 280 / zoom >= 0);
+  for (const rotation of [-1, 0, 1]) {
+    const width = rotation ? 560 : 960, height = rotation ? 960 : 560;
+    const dx = 31 * zoom, dy = -18 * zoom;
+    const point = camera.screenToWorld(width / 2 + (rotation ? -rotation * dy : dx),
+      height / 2 + (rotation ? rotation * dx : dy), width, height, rotation);
+    assert.ok(Math.abs(point.x - x - 31) < 1e-9);
+    assert.ok(Math.abs(point.y - y + 18) < 1e-9);
+  }
+  for (let i = 0; i < 50; i++) camera.update(.04, { ball: { x: 480, y: 280 }, wide: true });
+  assert.ok(camera.state.zoom < 1.001);
 });

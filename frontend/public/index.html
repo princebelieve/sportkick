@@ -255,6 +255,21 @@
     .open-match-field{width:min(100%,calc((100dvh - 176px) * 12 / 7));min-width:min(100%,280px);margin-inline:auto}
     #open-match-canvas{display:block;width:100%;height:auto;aspect-ratio:12/7;border-radius:6px;background:#122726;touch-action:none}
     .open-match-message{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font-size:clamp(1rem,4vw,2.5rem);font-weight:950;text-shadow:0 3px 10px #000}
+    .open-match-intro{
+      position:absolute;inset:0;display:grid;place-items:center;padding:20px;
+      background:linear-gradient(#06182721,#08172682 62%,#081726dc);
+      pointer-events:none;text-align:center;
+    }
+    .open-match-intro strong{
+      font-size:clamp(1rem,4.2vw,2.8rem);font-weight:950;line-height:1.14;
+      padding:.45em .8em;background:#0a182be8;border-inline-start:3px solid var(--lime);
+    }
+    .open-match-cinematic{
+      position:absolute;left:8px;right:8px;top:8px;display:flex;align-items:center;
+      justify-content:space-between;gap:8px;pointer-events:none
+    }
+    .open-match-cinematic strong{background:#0a182bed;color:var(--lime);padding:.38em .7em;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase}
+    .open-match-cinematic button{pointer-events:auto;padding:3px 10px;min-height:36px}
     .open-match-input{width:min(100%,790px);margin:6px auto 0;display:flex;align-items:center;justify-content:space-between;gap:12px}
     .open-match-input p{font-size:.78rem;text-align:center}
     #open-match-keeper-help{margin:4px auto 0;text-align:center;font-size:.78rem;color:var(--paper)}
@@ -362,6 +377,11 @@
     <div class="open-match-field field-shell">
       <canvas id="open-match-canvas" tabindex="0" aria-label="Five-a-side pitch. Tap a teammate to select. Drag to move. Keyboard controls are listed below."></canvas>
       <strong class="open-match-message" id="open-match-message" role="status" hidden></strong>
+      <div class="open-match-intro" id="open-match-intro" hidden><strong id="open-match-intro-teams"></strong></div>
+      <div class="open-match-cinematic" id="open-match-cinematic" hidden>
+        <strong id="open-match-cinematic-label"></strong>
+        <button id="open-match-skip" class="secondary" type="button">Skip</button>
+      </div>
     </div>
     <div class="open-match-input">
       <div id="open-match-stick" class="match-stick" aria-hidden="true"></div>
@@ -1225,6 +1245,7 @@
   };
   friendlyTeams.forEach(({name}, side) => el('friendly-team-choice').add(new Option(name, side)));
   el('friendly-team').onsubmit = event => { event.preventDefault(); startFriendly(); };
+  el('open-match-skip').onclick = () => friendlyMatch?.skipCinematic();
   async function startFriendly() {
     const kickoff = el('friendly-kickoff');
     const message = el('friendly-loading');
@@ -1249,28 +1270,32 @@
     const [home, away] = friendlyTeams;
     el('open-match-home').textContent = home.name + (human === 0 ? ' (you)' : '');
     el('open-match-away').textContent = away.name + (human === 1 ? ' (you)' : '');
+    el('open-match-intro-teams').textContent = home.name + ' vs ' + away.name;
     showScene('open-match');
     el('open-match-canvas').focus();
     gameCue('turn');
     friendlyMatch = mountFriendlyMatch(el('open-match-canvas'), el('open-match-stick'), {
       human, difficulty: el('computer-difficulty').value, onCue: gameCue, art,
       buttons: Object.fromEntries(['pass', 'shoot', 'press', 'keeper'].map(type => [type, el('open-match-' + type)])),
-      onHud({ seconds, score, message, possession, keeper, keeperHolding, restart }) {
+      onHud({ seconds, score, message, possession, keeper, keeperHolding, restart, cinematic }) {
         el('open-match-clock').textContent = '0' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
         el('open-match-score').textContent = score.join(' – ');
         el('open-match-message').textContent = restart?.yours ? message + ' ? ' + restart.seconds + 's' : message;
-        el('open-match-message').hidden = !message;
+        el('open-match-message').hidden = !message || Boolean(cinematic);
+        el('open-match-intro').hidden = cinematic !== 'intro';
+        el('open-match-cinematic').hidden = !cinematic;
+        el('open-match-cinematic-label').textContent = cinematic === 'replay' ? 'Goal replay' : 'Friendly match';
         el('open-match-pass').textContent = restart?.yours ? 'Restart' : possession ? 'Pass' : 'Switch';
         el('open-match-shoot').textContent = restart?.label === 'Penalty' ? 'Shoot'
           : possession ? (keeper ? 'Clear' : 'Shoot') : 'Tackle';
         el('open-match-press').textContent = possession ? 'Sprint' : 'Press';
         const keeperButton = el('open-match-keeper');
         keeperButton.setAttribute('aria-pressed', String(keeper));
-        keeperButton.disabled = Boolean(restart);
-        el('open-match-pass').disabled = Boolean(restart && !restart.yours);
-        el('open-match-shoot').disabled = Boolean(restart && (!restart.yours ||
-          !['Penalty', 'Free kick', 'Corner kick'].includes(restart.label)));
-        el('open-match-press').disabled = Boolean(restart);
+        keeperButton.disabled = Boolean(restart || cinematic);
+        el('open-match-pass').disabled = Boolean(cinematic || (restart && !restart.yours));
+        el('open-match-shoot').disabled = Boolean(cinematic || (restart && (!restart.yours ||
+          !['Penalty', 'Free kick', 'Corner kick'].includes(restart.label))));
+        el('open-match-press').disabled = Boolean(restart || cinematic);
         const help = el('open-match-keeper-help');
         help.hidden = !keeper || Boolean(restart);
         help.textContent = keeperHolding === null ? 'You control the keeper. Move to cover the goal.'

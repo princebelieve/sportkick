@@ -19,6 +19,34 @@ const inPenaltyArea = (side, { x, y }) =>
   Math.abs(x - goalX(1 - side)) <= 125 && y >= 153 && y <= 407;
 const formations = [[.13, .50], [.29, .26], [.40, .52], [.29, .75]];
 
+export function createFriendlyCamera() {
+  const camera = { ...middle, zoom: 1 };
+  return {
+    state: camera,
+    update(dt, { ball, selected, wide, replay = false, portrait = false, intro = 0 }) {
+      let zoom = wide ? 1 : (portrait ? 1.42 : 1.55);
+      if (replay) zoom *= 1.24;
+      if (intro > 0) zoom = 1 + intro * 1.06;
+      const lead = limit => clamp(limit, -65, 65);
+      const focus = selected && distance(selected, ball) < 245 ? selected : ball;
+      const x = ball.x * .82 + focus.x * .18 + lead((ball.vx ?? 0) * .10);
+      const y = ball.y * .82 + focus.y * .18 + lead((ball.vy ?? 0) * .10);
+      const blend = 1 - Math.exp(-dt * (replay ? 7 : 6));
+      camera.zoom += (zoom - camera.zoom) * blend;
+      const halfW = WIDTH / (2 * camera.zoom);
+      const halfH = HEIGHT / (2 * camera.zoom);
+      camera.x = clamp(camera.x + ((wide ? middle.x : x) - camera.x) * blend, halfW, WIDTH - halfW);
+      camera.y = clamp(camera.y + ((wide ? middle.y : y) - camera.y) * blend, halfH, HEIGHT - halfH);
+    },
+    screenToWorld(x, y, width, height, rotation = 0) {
+      const dx = (x - width / 2) / camera.zoom;
+      const dy = (y - height / 2) / camera.zoom;
+      return rotation ? { x: camera.x + rotation * dy, y: camera.y - rotation * dx }
+        : { x: camera.x + dx, y: camera.y + dy };
+    },
+  };
+}
+
 function move(player, target, speed, dt) {
   const gap = distance(player, target);
   if (gap < .001) return;
@@ -402,7 +430,19 @@ export function loadFriendlyArt() {
 
 export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, onHud, onFinish, buttons, art }) {
   const { athlete, glove, awayAthlete } = art;
-  const match = createFriendlyMatch({ human, difficulty, onCue });
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const camera = createFriendlyCamera();
+  let intro = reducedMotion ? 0 : 1.55;
+  let goalDelay = 0;
+  let replay;
+  let recordingClock = 0;
+  let history = [];
+  const sampleEvery = .055;
+  if (intro) camera.state.zoom = 1.85;
+  const match = createFriendlyMatch({ human, difficulty, onCue(name) {
+    onCue(name);
+    if (name === 'goal' && !reducedMotion && history.length > 1) goalDelay = .72;
+  } });
   const ctx = canvas.getContext('2d');
   const portrait = window.matchMedia('(orientation: portrait) and (max-width: 600px)');
   const rotation = human === 0 ? -1 : 1;
@@ -426,10 +466,48 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
   const options = { signal: controller.signal };
   portrait.addEventListener('change', sizeCanvas, options);
 
+  const cinematic = () => intro > 0 || Boolean(replay);
+  function skipCinematic() {
+    intro = 0;
+    if (replay) endReplay();
+  }
+  function endReplay() {
+    replay = undefined;
+    history = [];
+    match.state.pause = Math.min(.38, match.state.pause);
+  }
+  function replayView() {
+    const position = Math.min(replay.frames.length - 1, replay.elapsed * .78 / sampleEvery);
+    const index = Math.floor(position);
+    const from = replay.frames[index];
+    const to = replay.frames[index + 1] ?? from;
+    const fraction = position - index;
+    const blend = (start, end) => ({ ...start,
+      x: start.x + (end.x - start.x) * fraction, y: start.y + (end.y - start.y) * fraction,
+    });
+    return { ball: blend(from.ball, to.ball),
+      players: from.players.map((player, i) => blend(player, to.players[i])) };
+  }
+  function recordFrame(dt) {
+    recordingClock += dt;
+    if (recordingClock < sampleEvery && goalDelay !== .72) return;
+    recordingClock %= sampleEvery;
+    const { players, ball } = match.state;
+    history.push({
+      players: players.map(({x, y, dx, dy, keeper, side, motion, facing, stride, kickPose}) =>
+        ({x, y, dx, dy, keeper, side, motion, facing, stride, kickPose})),
+      ball: { x: ball.x, y: ball.y, vx: ball.vx, vy: ball.vy },
+    });
+    if (history.length > 52) history.shift();
+  }
   const keyName = event => event.key.length === 1 ? event.key.toLowerCase() : event.key;
   window.addEventListener('keydown', event => {
     if (paused) return;
     const key = keyName(event);
+    if (cinematic()) {
+      if (!event.repeat && (key === 'enter' || key === ' ') && event.target === canvas) { event.preventDefault(); skipCinematic(); }
+      return;
+    }
     if (key === ' ' && event.target instanceof HTMLButtonElement) return;
     if (Object.hasOwn(moves, key)) keys.add(key);
     else if (key === 'shift') match.setPressing(true);
@@ -458,12 +536,11 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
     const box = canvas.getBoundingClientRect();
     const x = (event.clientX - box.left) * canvas.width / box.width;
     const y = (event.clientY - box.top) * canvas.height / box.height;
-    if (!portrait.matches) return { x, y };
-    return rotation < 0 ? { x: WIDTH - y, y: x } : { x: y, y: HEIGHT - x };
+    return camera.screenToWorld(x, y, canvas.width, canvas.height, portrait.matches ? rotation : 0);
   }
 
   canvas.addEventListener('pointerdown', event => {
-    if (paused || fieldPointer || event.button !== 0) return;
+    if (paused || cinematic() || fieldPointer || event.button !== 0) return;
     fieldPointer = { id: event.pointerId, x: event.clientX, y: event.clientY, vector: { x: 0, y: 0 }, moved: false };
     canvas.setPointerCapture(event.pointerId);
   }, options);
@@ -481,7 +558,7 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
     canvas.addEventListener(name, event => {
       if (fieldPointer?.id !== event.pointerId) return;
       if (name === 'pointerup' && !fieldPointer.moved) {
-        const radius = clamp(19 * canvas.width / canvas.clientWidth, 22, 56);
+        const radius = clamp(19 * canvas.width / (canvas.clientWidth * camera.state.zoom), 22, 56);
         match.selectPlayer(pitchPoint(event), radius);
       }
       fieldPointer = undefined;
@@ -490,7 +567,7 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
 
   for (const [type, button] of Object.entries(buttons)) {
     button.addEventListener('pointerdown', event => {
-      if (paused || event.button !== 0) return;
+      if (paused || cinematic() || event.button !== 0) return;
       event.preventDefault();
       if (type !== 'press') { match.action(type); return; }
       pressPointers.add(event.pointerId);
@@ -498,7 +575,7 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
       match.setPressing(true);
     }, options);
     button.addEventListener('click', event => {
-      if (!paused && event.detail === 0 && type !== 'press') match.action(type);
+      if (!paused && !cinematic() && event.detail === 0 && type !== 'press') match.action(type);
     }, options);
     for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
       button.addEventListener(name, event => {
@@ -518,7 +595,7 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
     stick.style.setProperty('--stick-y', touch.y * 24 + 'px');
   }
   stick.addEventListener('pointerdown', event => {
-    if (paused || pointer !== undefined) return;
+    if (paused || cinematic() || pointer !== undefined) return;
     pointer = event.pointerId;
     stick.setPointerCapture(pointer);
     steer(event);
@@ -582,13 +659,13 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
     ctx.restore();
   }
 
-  function paint() {
+  function paint(view) {
     ctx.save();
-    if (portrait.matches) {
-      if (rotation < 0) ctx.translate(0, WIDTH);
-      else ctx.translate(HEIGHT, 0);
-      ctx.rotate(rotation * Math.PI / 2);
-    }
+    const { x, y, zoom } = camera.state;
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.scale(zoom, zoom);
+    if (portrait.matches) ctx.rotate(rotation * Math.PI / 2);
+    ctx.translate(-x, -y);
     ctx.drawImage(turf, 0, 0);
     ctx.strokeStyle = '#d6e5c9';
     ctx.lineWidth = 2;
@@ -609,7 +686,7 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
       }
     }
 
-    const { players, selected, ball } = match.state;
+    const { players, selected, ball } = view;
     for (const player of [...players].sort((a, b) => a.y - b.y)) paintPlayer(player, selected);
     ctx.fillStyle = '#fcfcf2';
     ctx.strokeStyle = '#1b2930';
@@ -625,12 +702,35 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
     for (const key of keys) { input.x += moves[key][0]; input.y += moves[key][1]; }
     const length = Math.max(1, Math.hypot(input.x, input.y));
     const world = portrait.matches ? { x: rotation * input.y, y: -rotation * input.x } : input;
-    if (!paused) match.step(dt, { x: world.x / length, y: world.y / length });
-    paint();
+    if (!paused) {
+      if (intro > 0) intro = Math.max(0, intro - dt);
+      else if (replay) {
+        replay.elapsed += dt;
+        if (replay.elapsed > replay.frames.length * sampleEvery / .78 + .30) endReplay();
+      } else if (goalDelay > 0) {
+        goalDelay -= dt;
+        if (goalDelay <= 0) {
+          replay = { frames: history, elapsed: 0 };
+          camera.update(1, { ...history[0], replay: true, portrait: portrait.matches });
+          releaseControls();
+        }
+      } else {
+        const recording = !match.state.restart && match.state.pause <= 0;
+        match.step(dt, { x: world.x / length, y: world.y / length });
+        if (recording) recordFrame(dt);
+      }
+    }
+    const view = replay ? replayView() : match.state;
+    const restartLabel = match.state.restart?.label;
+    const wide = !replay && intro <= 0 && restartLabel === 'Kick-off';
+    if (!paused) camera.update(dt, {
+      ...view, wide, replay: Boolean(replay), portrait: portrait.matches, intro: intro / 1.55,
+    });
+    paint(view);
     const { time, score, message, finished, ball } = match.state;
     const restart = match.state.restart;
     const snapshot = {
-      seconds: Math.ceil(time), score: [...score], message,
+      seconds: Math.ceil(time), score: [...score], message, cinematic: intro > 0 ? 'intro' : replay ? 'replay' : null,
       possession: ball.owner === match.state.selected, keeper: match.state.selected.keeper,
       keeperHolding: ball.owner?.side === human && ball.owner.keeper ? match.state.keeperSeconds : null,
       restart: restart ? { label: restart.label, yours: restart.taker.side === human,
@@ -644,6 +744,7 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
 
   frame = requestAnimationFrame(tick);
   return {
+    skipCinematic,
     setPaused(value) {
       paused = value;
       last = undefined;
