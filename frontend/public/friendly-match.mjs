@@ -1,3 +1,5 @@
+import { drawFootballRun, runningFeet } from './football-motion.mjs';
+
 export const friendlyTeams = [
   { name: 'Lagos Comets', shirt: '#d7ff42', trim: '#202b0e' },
   { name: 'Benin Falcons', shirt: '#4bcfff', trim: '#103855' },
@@ -291,8 +293,12 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', formatio
 
   function updateBall(dt) {
     if (ball.owner) {
-      ball.x = clamp(ball.owner.x + ball.owner.dx * (ball.held ? 7 : 13), bounds.left, bounds.right);
-      ball.y = ball.owner.y + ball.owner.dy * (ball.held ? 7 : 13);
+      const carrier = ball.owner;
+      const rolling = !ball.held && !carrier.keeper && carrier.motion > 18;
+      const nextTouch = rolling ? Math.max(0, ...runningFeet(carrier.stride, 51).map(foot => foot.forward)) : 0;
+      const offset = ball.held ? 7 : 12 + nextTouch * .46;
+      ball.x = clamp(carrier.x + carrier.dx * offset, bounds.left, bounds.right);
+      ball.y = carrier.y + carrier.dy * offset;
 
     } else {
       const previousX = ball.x;
@@ -766,8 +772,17 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, formation
       ctx.beginPath(); ctx.moveTo(-6, -54); ctx.lineTo(6, -54); ctx.lineTo(0, -47); ctx.fill();
     }
     const image = player.keeper ? glove : player.side ? awayAthlete ?? athlete : athlete;
-    const frame = player.keeper ? 0 : player.kickPose > 0 ? 16 + Math.floor((.28 - player.kickPose) * 58)
-      : player.motion > 10 ? Math.floor(player.stride / 8) % 11 : 35;
+    const frame = player.keeper ? 0 : player.kickPose > 0 ? 16 + Math.floor((.28 - player.kickPose) * 58) : 35;
+    if (image.width > 0 && !player.keeper && player.kickPose <= 0 && player.motion > 10) {
+      drawFootballRun(ctx, image, {
+        x: 0, y: 0, height: 49, distance: player.stride,
+        dx: portrait.matches ? -rotation * player.dy : player.dx,
+        dy: portrait.matches ? rotation * player.dx : player.dy,
+        sock: friendlyTeams[player.side].shirt, effort: clamp(player.motion / 165, .42, 1),
+      });
+      ctx.restore();
+      return;
+    }
     if (image.width > 0) {
       const facing = portrait.matches ? Math.sign(-rotation * player.dy) || player.facing : player.facing;
       if (facing < 0) ctx.scale(-1, 1);

@@ -1,3 +1,4 @@
+import { drawFootballRun } from './football-motion.mjs';
 import { goalBounds, shotBounds, placementBounds, goalZone, inside, zoneCenter, kickTimeline, ballAtPhase, glovesAtPhase, diveProgress, readyGloves, isGroundShot, kickArrival, isStandingReach } from './kick-geometry.mjs';
 
 const WIDTH = 1200;
@@ -367,7 +368,20 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
       const y = lowerEdge + (contactTop - lowerEdge) * run;
       ctx.save();
       ctx.globalAlpha = elapsed < 0 ? 0 : Math.min(1, (1 - t) / .15);
-      drawMotion(playerImage, t, x + Math.max(0, t - CONTACT) * 35, y, size);
+      const runBlend = Math.max(0, Math.min(1, (CONTACT * .72 - t) / (CONTACT * .15)));
+      const opacity = ctx.globalAlpha;
+      if (runBlend > 0) {
+        const travel = Math.hypot(contactLeft - fromLeft, contactTop - lowerEdge);
+        ctx.globalAlpha = opacity * runBlend;
+        drawFootballRun(ctx, playerImage, {
+          x: x + size * .56, y: y + size * .95, height: size * .91,
+          distance: travel * run, dx: contactLeft - fromLeft, dy: contactTop - lowerEdge, sock: '#e2ab27',
+        });
+      }
+      if (runBlend < 1) {
+        ctx.globalAlpha = opacity * (1 - runBlend);
+        drawMotion(playerImage, t, x + Math.max(0, t - CONTACT) * 35, y, size);
+      }
       ctx.restore();
 
       const diveZone = play.keeperZone ?? 4;
