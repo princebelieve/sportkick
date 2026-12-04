@@ -1,5 +1,5 @@
 const recordings = ['entrance', 'crowd', 'kick', 'goal', 'save', 'miss', 'whistle'];
-const inMatch = scene => scene === 'practice' || scene === 'friend';
+const inMatch = scene => ['practice','friend','open-match'].includes(scene);
 
 export function createGameAudio() {
   let context;

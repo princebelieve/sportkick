@@ -1,0 +1,351 @@
+export const friendlyTeams = [
+  { name: 'Lagos Comets', shirt: '#d7ff42', trim: '#202b0e' },
+  { name: 'Benin Falcons', shirt: '#4bcfff', trim: '#103855' },
+];
+
+const WIDTH = 960;
+const HEIGHT = 560;
+const bounds = { left: 40, right: 920, top: 40, bottom: 520 };
+const goalTop = 215;
+const goalBottom = 345;
+const middle = { x: WIDTH / 2, y: HEIGHT / 2 };
+const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+const direction = side => side === 0 ? 1 : -1;
+const goalX = side => side === 0 ? bounds.right : bounds.left;
+const formations = [[.13, .50], [.29, .26], [.40, .52], [.29, .75]];
+
+function move(player, target, speed, dt) {
+  const gap = distance(player, target);
+  if (gap < .001) return;
+  const travel = Math.min(gap, speed * dt);
+  player.dx = (target.x - player.x) / gap;
+  player.dy = (target.y - player.y) / gap;
+  player.x = clamp(player.x + player.dx * travel, bounds.left + 10, bounds.right - 10);
+  player.y = clamp(player.y + player.dy * travel, bounds.top + 10, bounds.bottom - 10);
+}
+
+export function createFriendlyMatch({ human = 0, difficulty = 'normal', onCue = () => {} } = {}) {
+  const teams = friendlyTeams.map((_, side) => [
+    { side, keeper: true, base: { x: goalX(1 - side) + direction(side) * 18, y: middle.y } },
+    ...formations.map(([x, y]) => ({
+      side, keeper: false, base: { x: WIDTH * (side === 0 ? x : 1 - x), y: HEIGHT * y },
+    })),
+  ]);
+  const players = teams.flat();
+  const ball = { ...middle, vx: 0, vy: 0, owner: null, lastTouch: human, looseFor: 0, shot: false };
+  const speed = difficulty === 'easy' ? 124 : difficulty === 'hard' ? 164 : 145;
+  const state = { players, ball, score: [0, 0], time: 90, pause: 0, message: '', finished: false, selected: null };
+  let actionCooldown = 0;
+  let cpuThink = 0;
+  let kickoffSide = human;
+
+  function nearest(side, target, excluded) {
+    return teams[side].slice(1).filter(player => player !== excluded).reduce((best, player) =>
+      !best || distance(player, target) < distance(best, target) ? player : best, null);
+  }
+
+  function giveBall(player) {
+    ball.owner = player;
+    ball.lastTouch = player.side;
+    ball.vx = ball.vy = 0;
+    ball.shot = false;
+    ball.looseFor = 0;
+    cpuThink = .34;
+    if (player.side === human && !player.keeper) state.selected = player;
+  }
+
+  function kickoff(side) {
+    for (const player of players) {
+      Object.assign(player, player.base, { dx: direction(player.side), dy: 0 });
+    }
+    const striker = teams[side][3];
+    Object.assign(striker, { x: middle.x - direction(side) * 13, y: middle.y });
+    Object.assign(ball, middle);
+    giveBall(striker);
+    state.selected = side === human ? striker : nearest(human, ball);
+  }
+
+  function kick(player, target, power, shot = false) {
+    const d = Math.max(1, distance(player, target));
+    const dx = (target.x - player.x) / d;
+    const dy = (target.y - player.y) / d;
+    player.dx = dx;
+    player.dy = dy;
+    Object.assign(ball, {
+      x: player.x + dx * 16, y: player.y + dy * 16,
+      vx: dx * power, vy: dy * power, owner: null, lastTouch: player.side, looseFor: .12, shot,
+    });
+    onCue('kick');
+  }
+
+  function pass(player) {
+    const candidates = teams[player.side].filter(other => !other.keeper && player !== other);
+    const dir = direction(player.side);
+    const target = candidates.reduce((best, teammate) => {
+      const merit = item => (item.x - player.x) * dir * .42 - distance(player, item)
+        + distance(nearest(1 - player.side, item), item) * .36;
+      return merit(teammate) > merit(best) ? teammate : best;
+    });
+    if (player.side === human) state.selected = target;
+    kick(player, target, clamp(distance(player, target) * 2.8, 215, 470));
+  }
+
+  function shoot(player) {
+    const keeper = teams[1 - player.side][0];
+    const y = keeper.y > middle.y ? goalTop + 16 : goalBottom - 16;
+    kick(player, { x: goalX(player.side), y }, 650, true);
+  }
+
+  function action(type) {
+    if (state.finished || state.pause > 0 || actionCooldown > 0) return;
+    const player = state.selected;
+    if (ball.owner === player) {
+      if (type === 'pass') pass(player);
+      else shoot(player);
+    } else if (type === 'shoot' && ball.owner?.side !== human && ball.owner && !ball.owner.keeper
+        && distance(player, ball.owner) < 29) {
+      giveBall(player);
+      onCue('saved');
+    } else if (type === 'pass') {
+      state.selected = nearest(human, ball.owner ?? ball, player);
+    }
+    actionCooldown = .20;
+  }
+
+  function restart(side, x, y, label) {
+    const player = nearest(side, { x, y });
+    Object.assign(player, { x: clamp(x, bounds.left + 14, bounds.right - 14), y: clamp(y, bounds.top + 14, bounds.bottom - 14) });
+    giveBall(player);
+    state.message = label;
+    state.pause = .65;
+  }
+
+  function updateBall(dt) {
+    if (ball.owner) {
+      ball.x = clamp(ball.owner.x + ball.owner.dx * 13, bounds.left, bounds.right);
+      ball.y = ball.owner.y + ball.owner.dy * 13;
+    } else {
+      const previousX = ball.x;
+      const previousY = ball.y;
+      ball.x += ball.vx * dt;
+      ball.y += ball.vy * dt;
+      ball.vx *= Math.exp(-dt * (ball.shot ? .34 : 1.28));
+      ball.vy *= Math.exp(-dt * (ball.shot ? .34 : 1.28));
+      ball.looseFor -= dt;
+      if (ball.x < bounds.left || ball.x > bounds.right) {
+        const line = ball.x < bounds.left ? bounds.left : bounds.right;
+        const at = (line - previousX) / (ball.x - previousX);
+        const crossingY = previousY + (ball.y - previousY) * clamp(at, 0, 1);
+        const scoringSide = line === bounds.right ? 0 : 1;
+        if (crossingY > goalTop && crossingY < goalBottom) {
+          state.score[scoringSide]++;
+          kickoffSide = 1 - scoringSide;
+          state.message = friendlyTeams[scoringSide].name + ' score!';
+          state.pause = 1.6;
+          ball.vx = ball.vy = 0;
+          onCue('goal');
+        } else if (ball.lastTouch === scoringSide) {
+          restart(1 - scoringSide, line - direction(scoringSide) * 85, middle.y, 'Goal kick');
+        } else {
+          restart(scoringSide, line, ball.y < middle.y ? bounds.top : bounds.bottom, 'Corner kick');
+        }
+        return;
+      }
+      if (ball.looseFor <= 0) {
+        const receiver = players.find(player => distance(player, ball) < (player.keeper ? 24 : ball.shot ? 12 : 17));
+        if (receiver) {
+          if (receiver.keeper && ball.shot) onCue('caught');
+          giveBall(receiver);
+        }
+      }
+    }
+    if (ball.y < bounds.top || ball.y > bounds.bottom) {
+      restart(1 - ball.lastTouch, ball.x, clamp(ball.y, bounds.top, bounds.bottom), 'Throw-in');
+    }
+  }
+
+  function step(dt, input = { x: 0, y: 0 }) {
+    if (state.finished) return;
+    if (state.pause > 0) {
+      state.pause -= dt;
+      if (state.pause <= 0) {
+        if (!ball.owner) kickoff(kickoffSide);
+        state.message = '';
+      }
+      return;
+    }
+    state.time = Math.max(0, state.time - dt);
+    if (state.time === 0) {
+      state.finished = true;
+      return;
+    }
+
+    actionCooldown = Math.max(0, actionCooldown - dt);
+    cpuThink -= dt;
+    const selected = state.selected;
+    move(selected, { x: selected.x + input.x * 200, y: selected.y + input.y * 200 }, ball.owner === selected ? 153 : 176, dt);
+    const cpu = 1 - human;
+    const chaser = nearest(cpu, ball.owner ?? ball);
+    for (const player of players) {
+      if (player === selected) continue;
+      if (player.keeper) {
+        if (ball.owner === player && cpuThink <= 0) pass(player);
+        else move(player, { x: player.base.x, y: clamp(ball.y, goalTop + 13, goalBottom - 13) }, speed * .74, dt);
+      } else if (ball.owner === player) {
+        if (Math.abs(goalX(cpu) - player.x) < 200 && cpuThink <= 0) shoot(player);
+        else {
+          const pressure = distance(nearest(human, player), player) < 47;
+          if (pressure && cpuThink <= 0) pass(player);
+          else move(player, { x: goalX(cpu), y: middle.y + (player.y - middle.y) * .5 }, speed * .94, dt);
+        }
+      } else if (player === chaser && ball.owner?.side !== cpu) {
+        move(player, ball.owner ?? ball, speed, dt);
+        if (ball.owner?.side === human && !ball.owner.keeper && cpuThink <= 0 && distance(player, ball.owner) < 18) {
+          giveBall(player);
+        }
+      } else {
+        const shift = (ball.x - middle.x) * .32;
+        move(player, { x: player.base.x + shift, y: player.base.y + (ball.y - middle.y) * .16 }, speed * .70, dt);
+      }
+    }
+    updateBall(dt);
+  }
+
+  kickoff(human);
+  return { state, action, step };
+}
+
+export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, onHud, onFinish }) {
+  const match = createFriendlyMatch({ human, difficulty, onCue });
+  const ctx = canvas.getContext('2d');
+  canvas.width = WIDTH;
+  canvas.height = HEIGHT;
+  const keys = new Set();
+  const moves = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
+    a: [-1, 0], d: [1, 0], w: [0, -1], s: [0, 1] };
+  let pointer;
+  let touch = { x: 0, y: 0 };
+  let frame;
+  let last;
+  let hud = '';
+  const controller = new AbortController();
+  const options = { signal: controller.signal };
+
+  const keyName = event => event.key.length === 1 ? event.key.toLowerCase() : event.key;
+  window.addEventListener('keydown', event => {
+    const key = keyName(event);
+    if (key === ' ' && event.target instanceof HTMLButtonElement) return;
+    if (Object.hasOwn(moves, key)) keys.add(key);
+    else if (!event.repeat && (key === 'j' || key === 'k' || key === ' ')) match.action(key === 'j' ? 'pass' : 'shoot');
+    else return;
+    event.preventDefault();
+  }, options);
+  window.addEventListener('keyup', event => keys.delete(keyName(event)), options);
+  window.addEventListener('blur', () => { keys.clear(); touch = { x: 0, y: 0 }; }, options);
+
+  function steer(event) {
+    const box = stick.getBoundingClientRect();
+    const radius = box.width * .38;
+    const x = (event.clientX - box.left - box.width / 2) / radius;
+    const y = (event.clientY - box.top - box.height / 2) / radius;
+    const length = Math.max(1, Math.hypot(x, y));
+    touch = { x: x / length, y: y / length };
+    stick.style.setProperty('--stick-x', touch.x * 24 + 'px');
+    stick.style.setProperty('--stick-y', touch.y * 24 + 'px');
+  }
+  stick.addEventListener('pointerdown', event => {
+    if (pointer !== undefined) return;
+    pointer = event.pointerId;
+    stick.setPointerCapture(pointer);
+    steer(event);
+  }, options);
+  stick.addEventListener('pointermove', event => { if (pointer === event.pointerId) steer(event); }, options);
+  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    stick.addEventListener(name, event => {
+      if (pointer !== event.pointerId) return;
+      pointer = undefined;
+      touch = { x: 0, y: 0 };
+      stick.style.removeProperty('--stick-x');
+      stick.style.removeProperty('--stick-y');
+    }, options);
+  }
+
+  function paint() {
+    ctx.fillStyle = '#122726';
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    for (let stripe = 0; stripe < 10; stripe++) {
+      ctx.fillStyle = stripe % 2 ? '#277047' : '#2c7850';
+      ctx.fillRect(bounds.left + stripe * 88, bounds.top, 88, bounds.bottom - bounds.top);
+    }
+    ctx.strokeStyle = '#d6e5c9';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(40, 40, 880, 480);
+    ctx.beginPath();
+    ctx.moveTo(480, 40); ctx.lineTo(480, 520); ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(480, 280, 66, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(480, 280, 4, 0, Math.PI * 2); ctx.fillStyle = '#e4f4d9'; ctx.fill();
+    ctx.strokeRect(40, 153, 125, 254); ctx.strokeRect(795, 153, 125, 254);
+    ctx.strokeRect(40, 215, 47, 130); ctx.strokeRect(873, 215, 47, 130);
+    for (const x of [21, 920]) {
+      ctx.fillStyle = '#87a2ab44'; ctx.fillRect(x, goalTop, 19, goalBottom - goalTop);
+      ctx.strokeRect(x, goalTop, 19, goalBottom - goalTop);
+      for (let y = goalTop + 10; y < goalBottom; y += 10) {
+        ctx.fillRect(x, y, 19, 1);
+      }
+    }
+
+    const { players, selected, ball } = match.state;
+    for (const player of players) {
+      const kit = friendlyTeams[player.side];
+      ctx.save();
+      ctx.translate(player.x, player.y);
+      if (player === selected) {
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.rotate(Math.atan2(player.dy, player.dx));
+      ctx.fillStyle = '#10261e96';
+      ctx.beginPath(); ctx.ellipse(2, 3, 13, 10, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = player.keeper ? (player.side === 0 ? '#ffa857' : '#eab7ff') : kit.shirt;
+      ctx.beginPath(); ctx.ellipse(0, 0, 9, 12, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = kit.trim;
+      ctx.beginPath(); ctx.arc(4, 0, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    ctx.fillStyle = '#fcfcf2';
+    ctx.strokeStyle = '#1b2930';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(ball.x, ball.y, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+
+  function tick(now) {
+    const dt = last === undefined ? 0 : Math.min(.04, (now - last) / 1000);
+    last = now;
+    const input = { ...touch };
+    for (const key of keys) { input.x += moves[key][0]; input.y += moves[key][1]; }
+    const length = Math.max(1, Math.hypot(input.x, input.y));
+    match.step(dt, { x: input.x / length, y: input.y / length });
+    paint();
+    const { time, score, message, finished, ball } = match.state;
+    const snapshot = { seconds: Math.ceil(time), score: [...score], message, possession: ball.owner?.side === human };
+    const next = JSON.stringify(snapshot);
+    if (hud !== next) { hud = next; onHud(snapshot); }
+    if (finished) { onFinish([...score]); return; }
+    frame = requestAnimationFrame(tick);
+  }
+
+  frame = requestAnimationFrame(tick);
+  return {
+    action: match.action,
+    destroy() {
+      controller.abort();
+      cancelAnimationFrame(frame);
+      stick.style.removeProperty('--stick-x');
+      stick.style.removeProperty('--stick-y');
+    },
+  };
+}
