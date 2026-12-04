@@ -264,6 +264,8 @@
     @media(hover:none){.open-match-input p{display:none}}
     @media(orientation:portrait) and (max-width:600px){
       #open-match{min-height:calc(100dvh - 16px);display:grid;align-content:center;gap:8px}
+      .open-match-field{width:min(100%,max(180px,calc((100dvh - 160px) * 7 / 12)));min-width:0}
+      #open-match-canvas{aspect-ratio:7/12}
       .open-match-input{margin-top:4px}
     }
     @media(orientation:landscape) and (max-height:530px){

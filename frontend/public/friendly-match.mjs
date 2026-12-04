@@ -298,8 +298,13 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
   const { athlete, glove, awayAthlete } = art;
   const match = createFriendlyMatch({ human, difficulty, onCue });
   const ctx = canvas.getContext('2d');
-  canvas.width = WIDTH;
-  canvas.height = HEIGHT;
+  const portrait = window.matchMedia('(orientation: portrait) and (max-width: 600px)');
+  const rotation = human === 0 ? -1 : 1;
+  function sizeCanvas() {
+    canvas.width = portrait.matches ? HEIGHT : WIDTH;
+    canvas.height = portrait.matches ? WIDTH : HEIGHT;
+  }
+  sizeCanvas();
   const keys = new Set();
   const moves = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
     a: [-1, 0], d: [1, 0], w: [0, -1], s: [0, 1] };
@@ -312,6 +317,7 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
   let hud = '';
   const controller = new AbortController();
   const options = { signal: controller.signal };
+  portrait.addEventListener('change', sizeCanvas, options);
 
   const keyName = event => event.key.length === 1 ? event.key.toLowerCase() : event.key;
   window.addEventListener('keydown', event => {
@@ -342,7 +348,10 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
 
   function pitchPoint(event) {
     const box = canvas.getBoundingClientRect();
-    return { x: (event.clientX - box.left) * WIDTH / box.width, y: (event.clientY - box.top) * HEIGHT / box.height };
+    const x = (event.clientX - box.left) * canvas.width / box.width;
+    const y = (event.clientY - box.top) * canvas.height / box.height;
+    if (!portrait.matches) return { x, y };
+    return rotation < 0 ? { x: WIDTH - y, y: x } : { x: y, y: HEIGHT - x };
   }
 
   canvas.addEventListener('pointerdown', event => {
@@ -364,7 +373,7 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
     canvas.addEventListener(name, event => {
       if (fieldPointer?.id !== event.pointerId) return;
       if (name === 'pointerup' && !fieldPointer.moved) {
-        const radius = clamp(19 * WIDTH / canvas.clientWidth, 22, 56);
+        const radius = clamp(19 * canvas.width / canvas.clientWidth, 22, 56);
         match.selectPlayer(pitchPoint(event), radius);
       }
       fieldPointer = undefined;
@@ -443,6 +452,7 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
   function paintPlayer(player, selected) {
     ctx.save();
     ctx.translate(player.x, player.y);
+    if (portrait.matches) ctx.rotate(-rotation * Math.PI / 2);
     ctx.fillStyle = '#061a13a0';
     ctx.beginPath(); ctx.ellipse(4, 1, 13, 5, -.12, 0, Math.PI * 2); ctx.fill();
     if (player === selected) {
@@ -456,7 +466,8 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
     const frame = player.keeper ? 0 : player.kickPose > 0 ? 16 + Math.floor((.28 - player.kickPose) * 58)
       : player.motion > 10 ? Math.floor(player.stride / 8) % 11 : 35;
     if (image.width > 0) {
-      if (player.facing < 0) ctx.scale(-1, 1);
+      const facing = portrait.matches ? Math.sign(-rotation * player.dy) || player.facing : player.facing;
+      if (facing < 0) ctx.scale(-1, 1);
       const height = player.keeper ? 54 : 51;
       ctx.drawImage(image, frame % 6 * 256, Math.floor(frame / 6) * 256, 256, 256, -height / 2, -height + 2, height, height);
     }
@@ -464,6 +475,12 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
   }
 
   function paint() {
+    ctx.save();
+    if (portrait.matches) {
+      if (rotation < 0) ctx.translate(0, WIDTH);
+      else ctx.translate(HEIGHT, 0);
+      ctx.rotate(rotation * Math.PI / 2);
+    }
     ctx.drawImage(turf, 0, 0);
     ctx.strokeStyle = '#d6e5c9';
     ctx.lineWidth = 2;
@@ -490,6 +507,7 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
     ctx.strokeStyle = '#1b2930';
     ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(ball.x, ball.y, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
   }
 
   function tick(now) {
@@ -498,7 +516,8 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
     const input = { ...(fieldPointer?.moved ? fieldPointer.vector : touch) };
     for (const key of keys) { input.x += moves[key][0]; input.y += moves[key][1]; }
     const length = Math.max(1, Math.hypot(input.x, input.y));
-    match.step(dt, { x: input.x / length, y: input.y / length });
+    const world = portrait.matches ? { x: rotation * input.y, y: -rotation * input.x } : input;
+    match.step(dt, { x: world.x / length, y: world.y / length });
     paint();
     const { time, score, message, finished, ball } = match.state;
     const snapshot = { seconds: Math.ceil(time), score: [...score], message, possession: ball.owner === match.state.selected, keeper: match.state.selected.keeper };
