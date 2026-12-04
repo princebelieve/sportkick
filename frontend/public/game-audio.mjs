@@ -7,6 +7,7 @@ export function createGameAudio() {
   let effects;
   let ambience;
   let scene = 'startup';
+  let paused = false;
   let musicVolume = .35;
   let effectsVolume = .75;
   const buffers = new Map();
@@ -40,7 +41,7 @@ export function createGameAudio() {
 
   function updateMix() {
     if (!context) return;
-    const on = !document.hidden && scene !== 'startup';
+    const on = !paused && !document.hidden && scene !== 'startup';
     const pitch = inMatch(scene);
     mixLoop('entrance', music, on && !pitch ? musicVolume * .62 : 0);
     mixLoop('crowd', ambience, on && pitch ? effectsVolume * .38 : 0);
@@ -76,6 +77,7 @@ export function createGameAudio() {
       if (context.state !== 'running') context.resume().then(updateMix).catch(() => {});
       else updateMix();
     },
+    setPaused(value) { paused = value; updateMix(); },
     setScene(next) { if (scene !== next) { scene = next; updateMix(); } },
     setVolume(type, value) {
       if (type === 'music') musicVolume = value;
@@ -83,7 +85,7 @@ export function createGameAudio() {
       updateMix();
     },
     cue(name) {
-      if (context?.state !== 'running' || effectsVolume === 0 || document.hidden) return;
+      if (context?.state !== 'running' || effectsVolume === 0 || document.hidden || paused) return;
       switch (name) {
         case 'kick':
           play('kick', effects, { level: .94, rate: .96 + Math.random() * .08 });

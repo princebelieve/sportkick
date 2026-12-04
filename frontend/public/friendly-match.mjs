@@ -314,6 +314,7 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
   let touch = { x: 0, y: 0 };
   let frame;
   let last;
+  let paused = false;
   let hud = '';
   const controller = new AbortController();
   const options = { signal: controller.signal };
@@ -321,6 +322,7 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
 
   const keyName = event => event.key.length === 1 ? event.key.toLowerCase() : event.key;
   window.addEventListener('keydown', event => {
+    if (paused) return;
     const key = keyName(event);
     if (key === ' ' && event.target instanceof HTMLButtonElement) return;
     if (Object.hasOwn(moves, key)) keys.add(key);
@@ -355,7 +357,7 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
   }
 
   canvas.addEventListener('pointerdown', event => {
-    if (fieldPointer || event.button !== 0) return;
+    if (paused || fieldPointer || event.button !== 0) return;
     fieldPointer = { id: event.pointerId, x: event.clientX, y: event.clientY, vector: { x: 0, y: 0 }, moved: false };
     canvas.setPointerCapture(event.pointerId);
   }, options);
@@ -382,7 +384,7 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
 
   for (const [type, button] of Object.entries(buttons)) {
     button.addEventListener('pointerdown', event => {
-      if (event.button !== 0) return;
+      if (paused || event.button !== 0) return;
       event.preventDefault();
       if (type !== 'press') { match.action(type); return; }
       pressPointers.add(event.pointerId);
@@ -390,7 +392,7 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
       match.setPressing(true);
     }, options);
     button.addEventListener('click', event => {
-      if (event.detail === 0 && type !== 'press') match.action(type);
+      if (!paused && event.detail === 0 && type !== 'press') match.action(type);
     }, options);
     for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
       button.addEventListener(name, event => {
@@ -410,7 +412,7 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
     stick.style.setProperty('--stick-y', touch.y * 24 + 'px');
   }
   stick.addEventListener('pointerdown', event => {
-    if (pointer !== undefined) return;
+    if (paused || pointer !== undefined) return;
     pointer = event.pointerId;
     stick.setPointerCapture(pointer);
     steer(event);
@@ -517,7 +519,7 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
     for (const key of keys) { input.x += moves[key][0]; input.y += moves[key][1]; }
     const length = Math.max(1, Math.hypot(input.x, input.y));
     const world = portrait.matches ? { x: rotation * input.y, y: -rotation * input.x } : input;
-    match.step(dt, { x: world.x / length, y: world.y / length });
+    if (!paused) match.step(dt, { x: world.x / length, y: world.y / length });
     paint();
     const { time, score, message, finished, ball } = match.state;
     const snapshot = { seconds: Math.ceil(time), score: [...score], message, possession: ball.owner === match.state.selected, keeper: match.state.selected.keeper };
@@ -529,7 +531,11 @@ export function mountFriendlyMatch(canvas, stick, { human, difficulty, onCue, on
 
   frame = requestAnimationFrame(tick);
   return {
-    action: match.action,
+    setPaused(value) {
+      paused = value;
+      last = undefined;
+      releaseControls();
+    },
     destroy() {
       controller.abort();
       cancelAnimationFrame(frame);

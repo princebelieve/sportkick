@@ -247,6 +247,7 @@
     #open-match{width:min(100%,960px);margin:0 auto;padding:0;border:0;background:none;box-shadow:none}
     body[data-scene="open-match"] main{width:min(100% - 16px,1100px);margin:8px auto}
     .open-match-hud{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;margin:0 0 6px}
+    .open-match-tools{display:flex;align-items:center;gap:6px}
     .open-match-hud button{min-height:38px;padding:6px 10px}
     .open-match-score{margin:0!important;min-height:38px;gap:8px;padding:3px 6px;text-align:center;font-size:clamp(.65rem,2.2vw,1rem)}
     .open-match-score b,.open-match-clock{color:var(--lime);font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -274,10 +275,18 @@
       .open-match-input :is(button,.match-stick){pointer-events:auto}
       .open-match-input p{display:none}
     }
+    #match-pause{
+      width:min(90vw,390px);padding:24px;border-radius:14px;border:1px solid #526372;
+      background:#101d31;color:var(--paper);text-align:center;box-shadow:0 14px 60px #0007;
+    }
+    #match-pause::backdrop{background:#040a12c7}
+    .pause-actions{display:grid;gap:10px;margin-top:16px}
+    .update-game{justify-self:start}
   </style>
 </head>
 <body data-scene="startup">
 <main>
+  <dialog id="match-pause" aria-labelledby="pause-title"><h2 id="pause-title">Match paused</h2><div class="pause-actions"><button id="resume-match" autofocus>Resume match</button><button class="secondary" data-home>Return to main menu</button></div></dialog>
   <section id="startup" class="startup-screen" aria-label="S. B. Ibhadode Technologies">
     <div class="startup-lockup">
       <span class="startup-mark" aria-hidden="true"></span>
@@ -318,9 +327,10 @@
       <label>Sound effects <input id="effects-volume" type="range" min="0" max="100" step="5" value="75"></label>
     </details>
     <button id="wallet-tab" class="secondary" type="button">Player wallet</button>
+    <button id="update-game" class="secondary update-game" type="button" hidden>Reload to update</button>
   </section>
   <section id="practice" class="game-panel" hidden>
-    <div class="scene-topbar"><button class="secondary" data-home>Back</button><strong id="solo-title">Shooting practice</strong><span id="practice-round" class="eyebrow">ATTEMPT 1 / 10</span></div>
+    <div class="scene-topbar"><button class="secondary" data-home>Back</button><strong id="solo-title">Shooting practice</strong><span id="practice-round" class="eyebrow">ATTEMPT 1 / 10</span><button class="secondary" data-pause>Pause</button></div>
     <div class="game-heading">
       <div><p class="eyebrow"><span id="solo-rules">Five training shots</span></p></div>
     </div>
@@ -345,7 +355,7 @@
     <div class="open-match-hud">
       <button class="secondary" data-home>Leave</button>
       <div class="scoreboard open-match-score"><span id="open-match-home"></span><b id="open-match-score">0 – 0</b><span id="open-match-away"></span></div>
-      <time class="open-match-clock" id="open-match-clock">01:30</time>
+      <div class="open-match-tools"><time class="open-match-clock" id="open-match-clock">01:30</time><button class="secondary" data-pause>Pause</button></div>
     </div>
     <div class="open-match-field field-shell">
       <canvas id="open-match-canvas" tabindex="0" aria-label="Five-a-side pitch. Tap a teammate to select. Drag to move. Keyboard controls are listed below."></canvas>
@@ -464,6 +474,8 @@
   let requestId;
   let activeMode = 'hub';
   let friendlyMatch;
+  let gamePaused = false;
+  let updateAvailable = false;
   const checkoutReference = new URL(location.href).searchParams.get('reference');
   let data;
   let matchId = new URL(location.href).searchParams.get('match');
@@ -536,6 +548,12 @@
     el('play-heading').focus();
   };
   function showScene(scene) {
+    if (gamePaused && !['practice', 'open-match'].includes(scene)) {
+      gamePaused = false;
+      el('match-pause').close();
+      audio.setPaused?.(false);
+    }
+    if (scene === 'hub') el('update-game').hidden = !updateAvailable;
     if (scene !== 'open-match' && friendlyMatch) {
       friendlyMatch.destroy();
       friendlyMatch = undefined;
@@ -555,6 +573,34 @@
     document.body.dataset.scene = scene;
     audio.setScene(scene);
   }
+  function setGamePaused(value) {
+    const scene = document.body.dataset.scene;
+    if (!['practice', 'open-match'].includes(scene) || gamePaused === value) return;
+    gamePaused = value;
+    if (scene === 'open-match') friendlyMatch?.setPaused?.(value);
+    else {
+      practiceScene?.setPaused?.(value);
+      if (value && soloTimer !== undefined) {
+        clearTimeout(soloTimer);
+        soloTimer = undefined;
+      }
+      if (!value && !animating) renderPractice();
+    }
+    audio.setPaused?.(value);
+    const dialog = el('match-pause');
+    if (value) dialog.showModal();
+    else dialog.close();
+  }
+  document.querySelectorAll('[data-pause]').forEach(button => button.onclick = () => setGamePaused(true));
+  el('resume-match').onclick = () => setGamePaused(false);
+  el('match-pause').addEventListener('cancel', event => {
+    event.preventDefault();
+    setGamePaused(false);
+  });
+  document.addEventListener('keydown', event => {
+    if (!event.repeat && event.key.toLowerCase() === 'p') setGamePaused(!gamePaused);
+  });
+  el('update-game').onclick = () => location.reload();
   document.querySelectorAll('[data-home]').forEach(button => button.onclick = () => {
     leaveSolo();
     activeMode = 'hub'; show(''); showScene('hub');
@@ -612,7 +658,7 @@
       ' – Computer ' + (practice.computer + Number(shot.goal && shooter === 'Computer')) };
   }
   mountFootballScene(el('practice-scene'), finishSoloKick, takePracticeKick,
-    shot => showShotResult('solo-shot-result', shot, soloShotResult), actionSpeed, gameCue).then(scene => { practiceScene = scene; renderPractice(); })
+    shot => showShotResult('solo-shot-result', shot, soloShotResult), actionSpeed, gameCue).then(scene => { practiceScene = scene; if (gamePaused) scene.setPaused?.(true); renderPractice(); })
     .catch(() => { el('practice-call').textContent = 'The pitch could not load. Reload to try again.'; });
   mountFootballScene(el('friend-scene'), action => {
     friendAnimating = false;
@@ -1045,7 +1091,7 @@
       return;
     }
     announceTurn('solo-turn', activeMode + ':' + kick, attacking ? 'You shoot' : 'Computer shoots');
-    if (practiceScene && !done && !attacking && !animating && !soloTimer) {
+    if (!gamePaused && practiceScene && !done && !attacking && !animating && !soloTimer) {
       soloTimer = setTimeout(startComputerKick, 0);
     }
   }
@@ -1066,7 +1112,7 @@
   function startComputerKick() {
     soloTimer = undefined;
     const drill = activeMode === 'keeper-training';
-    if (animating || (drill ? keeperTraining.kick >= keepingDrillShots.length
+    if (gamePaused || animating || (drill ? keeperTraining.kick >= keepingDrillShots.length
       : activeMode !== 'computer' || practice.kick >= 10 || practice.kick % 2 !== 1)) return;
     const difficulty = drill ? 'normal' : el('computer-difficulty').value;
     const aim = drill ? keepingDrillShots[keeperTraining.kick] : computerShot(Math.random, difficulty);
@@ -1259,7 +1305,22 @@
     setTimeout(() => showScene('title'), splashDelay);
   }
   renderPractice();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    let controlled = Boolean(navigator.serviceWorker.controller);
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (controlled) {
+        updateAvailable = true;
+        el('update-game').hidden = false;
+        if (['startup', 'title'].includes(document.body.dataset.scene)) location.reload();
+      }
+      controlled = true;
+    });
+    navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(registration => {
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && navigator.onLine) registration.update().catch(() => {});
+      });
+    }).catch(() => {});
+  }
 </script>
 </body>
 </html>

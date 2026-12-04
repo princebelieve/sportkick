@@ -139,6 +139,7 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
   const ballFrames = cutoutStrip(ballImage, 8);
 
   let inputMode = 'disabled';
+  let pausedAt = null;
   let inputHandler = onInput;
   let ballPosition = { ...START_BALL };
   let gesture = null;
@@ -231,7 +232,7 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
   }
 
   function pointerDown(event) {
-    if (inputMode === 'disabled' || gesture || event.button !== 0) return;
+    if (pausedAt !== null || inputMode === 'disabled' || gesture || event.button !== 0) return;
     const point = localPoint(event);
     if (inputMode === 'shoot') {
       const dx = point.x - ballPosition.x, dy = point.y - ballPosition.y;
@@ -294,7 +295,7 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
     if (gesture?.pointer === event.pointerId) gesture = null;
   }
   function keyDown(event) {
-    if (inputMode === 'disabled' || gesture) return;
+    if (pausedAt !== null || inputMode === 'disabled' || gesture) return;
     const steps = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 };
     if (event.key in steps) {
       keyboardZone = Math.max(0, Math.min(5, (keyboardZone ?? 4) + steps[event.key]));
@@ -314,6 +315,10 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
   canvas.addEventListener('pointercancel', pointerCancel);
 
   function paint(now) {
+    if (pausedAt !== null) {
+      raf = requestAnimationFrame(paint);
+      return;
+    }
     const view = portrait.matches ? PORTRAIT : LANDSCAPE;
     const CAMERA = cameraFor(view);
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
@@ -517,7 +522,21 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
       gesture = null;
       keyboardZone = null;
     },
+    setPaused(value) {
+      if (value && pausedAt === null) {
+        pausedAt = performance.now();
+        gesture = null;
+      } else if (!value && pausedAt !== null) {
+        if (play) {
+          const delay = performance.now() - pausedAt;
+          play.started += delay;
+          if (play.resultShownAt !== undefined) play.resultShownAt += delay;
+        }
+        pausedAt = null;
+      }
+    },
     reset() {
+      pausedAt = null;
       onResult(null);
       ballPosition = { ...START_BALL };
       play = null;
