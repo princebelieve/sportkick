@@ -411,7 +411,18 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
 
     // The goalkeeper stays in goal during selection; the shooter is absent until
     // a shot is committed, then enters from below the visible field.
-    drawMotion(keeperImage, keeperTime, keeperLeft, keeperTop, keeperSize, keeperFlip);
+    if (keeperTime === 0) {
+      // Extend the ready pose above the gloves while preserving the hands and feet.
+      const gloveRow = Math.round(FRAME_SIZE * gloveAnchors[0][1]);
+      const upper = keeperSize * gloveRow / FRAME_SIZE;
+      const extra = upper * .27;
+      ctx.drawImage(keeperImage, 0, 0, FRAME_SIZE, gloveRow,
+        keeperLeft, keeperTop - extra, keeperSize, upper + extra);
+      ctx.drawImage(keeperImage, 0, gloveRow, FRAME_SIZE, FRAME_SIZE - gloveRow,
+        keeperLeft, keeperTop + upper, keeperSize, keeperSize - upper);
+    } else {
+      drawMotion(keeperImage, keeperTime, keeperLeft, keeperTop, keeperSize, keeperFlip);
+    }
 
     if (play?.showTarget && play.chooseDive && now - play.started >= play.duration * CONTACT) {
       ctx.save();
