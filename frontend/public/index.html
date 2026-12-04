@@ -29,8 +29,8 @@
     @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
     body[data-scene="practice"] main,body[data-scene="friend"] main{width:calc(100% - 12px);margin:6px auto}
     #practice,#arena{--pitch-height:calc(100dvh - 140px);padding:clamp(8px,1.5vw,16px);margin-top:0}
-    #practice .game-heading,#practice .field-topline,#arena .field-topline{display:none} #practice .field-shell,#arena .field-shell{width:min(100%,calc(var(--pitch-height) * 1.5));margin:0 auto}
-    #practice .field-shell canvas,#arena .field-shell canvas{width:100%;height:auto;max-height:none;aspect-ratio:3/2}
+    #practice .game-heading,#practice .field-topline,#arena .field-topline{display:none} #practice .field-shell,#arena .field-shell{width:min(100%,calc(var(--pitch-height) * 2.1));margin:0 auto}
+    #practice .field-shell canvas,#arena .field-shell canvas{width:100%;height:auto;max-height:none;aspect-ratio:2.1}
     #practice .scene-topbar,#arena .scene-topbar{position:static;margin-bottom:6px;background:none}
     #practice .scoreboard,#arena .scoreboard{min-height:38px;margin-bottom:6px;padding:2px 8px}
     #practice .scoreboard .score,#arena .scoreboard .score{font-size:1.5rem}
@@ -39,7 +39,7 @@
     #practice .callout,#arena .callout{margin:4px 0;min-height:0;text-align:center;color:var(--lime)}
     #practice .score-note{text-align:center;margin:2px 0}
     @media(orientation:landscape) and (max-height:560px){
-      #practice,#arena{--pitch-height:max(150px,calc(100dvh - 103px));padding:6px}
+      #practice,#arena{--pitch-height:max(140px,calc(100dvh - 91px));padding:6px}
       #practice .game-heading,#practice .field-topline,#arena .field-topline{display:none}
       #practice .scene-topbar button,#arena .scene-topbar button{min-height:30px;padding:3px 10px}
       #practice .aim-hint,#arena .aim-hint{font-size:.65rem}
@@ -48,7 +48,7 @@
       body[data-scene="practice"] main,body[data-scene="friend"] main{width:100%;margin:0}
       #practice,#arena{padding:4px;border-radius:0}
       #practice .field-shell,#arena .field-shell{width:100%}
-      #practice .field-shell canvas,#arena .field-shell canvas{aspect-ratio:5/4}
+      #practice .field-shell canvas,#arena .field-shell canvas{aspect-ratio:1.06}
       #practice .scene-topbar,#arena .scene-topbar{gap:6px}
       #practice .scene-topbar .eyebrow,#arena .scene-topbar .eyebrow{text-align:right;letter-spacing:.06em}
     }
@@ -695,7 +695,7 @@
     el('practice-restart').hidden = !done;
     el('practice-play-computer').hidden = !trainingMode || !done;
     if (practiceScene && !done && !attacking && !animating && !soloTimer) {
-      soloTimer = setTimeout(startComputerKick, 650);
+      soloTimer = setTimeout(startComputerKick, 0);
     }
   }
 
@@ -794,7 +794,8 @@
     perform(openOnline);
   }
   el('start-game').onclick = () => {
-    if (!document.fullscreenElement && !window.matchMedia('(display-mode: standalone)').matches) {
+    const handheld = window.matchMedia('(hover: none) and (pointer: coarse) and (max-width: 950px)').matches;
+    if (handheld && !document.fullscreenElement && !window.matchMedia('(display-mode: standalone)').matches) {
       document.documentElement.requestFullscreen?.().catch(() => {});
     }
     showScene('hub');

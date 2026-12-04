@@ -3,17 +3,19 @@ import { goalBounds, shotBounds, placementBounds, goalZone, inside, zoneCenter, 
 const WIDTH = 1200;
 const HEIGHT = 800;
 // Map the existing game-space goal to the inside of the wide stadium goal.
-const VIEW = { left: .13, top: .13, size: .74 };
-// Match the goal artwork after cropping the outer stands and pitch.
-const CAMERA = {
-  x: (.261 - .12 * .62 - VIEW.left) / VIEW.size,
-  y: (.349 - .31 * .425 - VIEW.top) / VIEW.size,
-  sx: .62 / VIEW.size,
-  sy: .425 / VIEW.size,
-};
+const LANDSCAPE = { left: .13, top: .19, width: .74, height: .74 * 1.5 / 2.1 };
+const PORTRAIT = { left: .19, top: .045, width: .62, height: .62 * 1.5 / 1.06 };
+function cameraFor(view) {
+  return {
+    x: (.261 - .12 * .62 - view.left) / view.width,
+    y: (.349 - .31 * .425 - view.top) / view.height,
+    sx: .62 / view.width,
+    sy: .425 / view.height,
+  };
+}
 const START_BALL = { x: WIDTH * 0.41, y: HEIGHT * 0.91 };
 const { contact: CONTACT } = kickTimeline;
-const DIVE_DEADLINE = .66;
+
 const outcomeLabels = { goal: 'GOAL', caught: 'CAUGHT', saved: 'SAVED', wide: 'WIDE', over: 'OVER THE BAR' };
 const MOTION_FRAME_COUNT = 36;
 const MOTION_COLUMNS = 6;
@@ -125,6 +127,7 @@ function cutoutStrip(bitmap, columns) {
 
 export async function mountFootballScene(canvas, onFinish = () => {}, onInput = () => {}) {
   const ctx = canvas.getContext('2d');
+  const portrait = window.matchMedia('(max-width:600px) and (orientation:portrait)');
   canvas.width = WIDTH;
   canvas.height = HEIGHT;
   const [stadium, playerImage, keeperImage, ballImage] = await Promise.all([
@@ -174,12 +177,23 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
     return inside(normalizedPoint(point), shotBounds);
   }
 
-  function goalSurface(point) {
-    return inside(normalizedPoint(point), goalBounds);
+  function nearGoal(point) {
+    return inside(normalizedPoint(point), {
+      left: goalBounds.left - .06, right: goalBounds.right + .06,
+      top: goalBounds.top - .06, bottom: goalBounds.bottom + .05,
+    });
+  }
+
+  function keeperTarget(point) {
+    return {
+      x: Math.max(goalBounds.left * WIDTH, Math.min(goalBounds.right * WIDTH, point.x)),
+      y: Math.max(goalBounds.top * HEIGHT, Math.min(goalBounds.bottom * HEIGHT, point.y)),
+    };
   }
 
   function localPoint(event) {
     const rect = canvas.getBoundingClientRect();
+    const CAMERA = cameraFor(portrait.matches ? PORTRAIT : LANDSCAPE);
     return {
       x: ((event.clientX - rect.left) / rect.width - CAMERA.x) / CAMERA.sx * WIDTH,
       y: ((event.clientY - rect.top) / rect.height - CAMERA.y) / CAMERA.sy * HEIGHT,
@@ -218,8 +232,8 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
       } else if (shotSurface(point)) {
         gesture = { kind: 'shot-aim', pointer: event.pointerId, target: point };
       }
-    } else if (inputMode === 'keeper' && goalSurface(point)) {
-      gesture = { kind: 'keeper-aim', pointer: event.pointerId, target: point, start: point, started: performance.now() };
+    } else if (inputMode === 'keeper' && nearGoal(point)) {
+      gesture = { kind: 'keeper-aim', pointer: event.pointerId, target: keeperTarget(point), start: point, started: performance.now() };
     }
     if (gesture) {
       canvas.setPointerCapture?.(event.pointerId);
@@ -238,7 +252,9 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
         x: Math.max(WIDTH * placementBounds.left, Math.min(WIDTH * placementBounds.right, point.x - gesture.offsetX)),
         y: Math.max(HEIGHT * placementBounds.top, Math.min(HEIGHT * placementBounds.bottom, point.y - gesture.offsetY)),
       };
-    } else if ((gesture.kind === 'keeper-aim' ? goalSurface : shotSurface)(point)) gesture.target = point;
+    } else if (gesture.kind === 'keeper-aim') {
+      gesture.target = keeperTarget(point);
+    } else if (shotSurface(point)) gesture.target = point;
     event.preventDefault();
   }
 
@@ -253,7 +269,7 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
       if (shotSurface(point)) current.target = point;
       emitShot(current.target);
     } else if (current.kind === 'keeper-aim') {
-      if (goalSurface(point)) current.target = point;
+      current.target = keeperTarget(point);
       const distance = Math.hypot((current.target.x - current.start.x) / WIDTH, (current.target.y - current.start.y) / HEIGHT);
       const seconds = Math.max(.05, (performance.now() - current.started) / 1000);
       const force = distance < .025 ? 1 : Math.min(1, .4 + distance / seconds * .48);
@@ -286,8 +302,10 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
   canvas.addEventListener('pointercancel', pointerCancel);
 
   function paint(now) {
+    const view = portrait.matches ? PORTRAIT : LANDSCAPE;
+    const CAMERA = cameraFor(view);
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
-    ctx.drawImage(stadium, -WIDTH * VIEW.left / VIEW.size, -HEIGHT * VIEW.top / VIEW.size, WIDTH / VIEW.size, HEIGHT / VIEW.size);
+    ctx.drawImage(stadium, -WIDTH * view.left / view.width, -HEIGHT * view.top / view.height, WIDTH / view.width, HEIGHT / view.height);
     ctx.save();
     ctx.transform(CAMERA.sx, 0, 0, CAMERA.sy, WIDTH * CAMERA.x, HEIGHT * CAMERA.y);
 
@@ -306,9 +324,8 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
       const elapsed = (now - play.started) / play.duration;
       const aim = play.aim && normalizedPoint(play.aim);
       const arrival = kickArrival(aim);
-      const grounded = aim && isGroundShot(aim);
       const t = Math.max(0, Math.min(play.live && !play.outcome ? arrival : 1, elapsed));
-      if (play.chooseDive && t >= CONTACT && (play.diveAim || t >= (grounded ? .8 : DIVE_DEADLINE))) {
+      if (play.chooseDive && t >= CONTACT && (play.diveAim || t >= arrival - .025)) {
         const heldCenter = !play.diveAim;
         const diveAim = play.diveAim ?? zoneCenter(4);
         const diveAt = play.localDiveAt ?? Infinity;
