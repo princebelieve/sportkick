@@ -251,13 +251,13 @@
     .open-match-score{margin:0!important;min-height:38px;gap:8px;padding:3px 6px;text-align:center;font-size:clamp(.65rem,2.2vw,1rem)}
     .open-match-score b,.open-match-clock{color:var(--lime);font-variant-numeric:tabular-nums;white-space:nowrap}
     .open-match-clock{font-weight:900}
-    .open-match-field{width:min(100%,calc((100dvh - 174px) * 12 / 7));min-width:min(100%,280px);margin-inline:auto}
-    #open-match-canvas{display:block;width:100%;height:auto;aspect-ratio:12/7;border-radius:6px;background:#122726}
+    .open-match-field{width:min(100%,calc((100dvh - 176px) * 12 / 7));min-width:min(100%,280px);margin-inline:auto}
+    #open-match-canvas{display:block;width:100%;height:auto;aspect-ratio:12/7;border-radius:6px;background:#122726;touch-action:none}
     .open-match-message{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font-size:clamp(1rem,4vw,2.5rem);font-weight:950;text-shadow:0 3px 10px #000}
     .open-match-input{width:min(100%,790px);margin:6px auto 0;display:flex;align-items:center;justify-content:space-between;gap:12px}
     .open-match-input p{font-size:.78rem;text-align:center}
-    .open-match-buttons{display:flex;justify-content:flex-end;gap:6px}
-    .open-match-buttons button{min-width:68px;min-height:42px;padding:5px 9px}
+    .open-match-buttons{display:grid;grid-template-columns:repeat(2,minmax(64px,auto));justify-content:end;gap:6px}
+    .open-match-buttons button{min-width:68px;min-height:42px;padding:5px 9px;touch-action:none}
     .match-stick{position:relative;width:72px;height:72px;flex:none;touch-action:none;border:1px solid #ffffff40;border-radius:50%;background:#172c34}
     .match-stick::after{content:'';position:absolute;inset:22px;border-radius:50%;background:#d7ff42;transform:translate(var(--stick-x,0px),var(--stick-y,0px));pointer-events:none}
     @media(hover:hover) and (pointer:fine){.match-stick{visibility:hidden}}
@@ -341,15 +341,17 @@
       <time class="open-match-clock" id="open-match-clock">01:30</time>
     </div>
     <div class="open-match-field field-shell">
-      <canvas id="open-match-canvas" tabindex="0" aria-label="Five-a-side pitch. Move with arrow keys or WASD. J to pass or switch. K or Space to shoot or tackle."></canvas>
+      <canvas id="open-match-canvas" tabindex="0" aria-label="Five-a-side pitch. Tap a teammate to select. Drag to move. Keyboard controls are listed below."></canvas>
       <strong class="open-match-message" id="open-match-message" role="status" hidden></strong>
     </div>
     <div class="open-match-input">
       <div id="open-match-stick" class="match-stick" aria-hidden="true"></div>
-      <p>Move with arrows or WASD. J to pass or switch. K to shoot or tackle.</p>
+      <p>Tap a player to select. Drag the pitch or use arrows to move.<br>J Pass or switch · K Shoot or tackle · Shift Sprint or press · G Keeper</p>
       <div class="open-match-buttons">
         <button id="open-match-pass" class="secondary" type="button">Pass</button>
         <button id="open-match-shoot" type="button">Shoot</button>
+        <button id="open-match-press" class="secondary" type="button">Sprint</button>
+        <button id="open-match-keeper" class="secondary" type="button" aria-pressed="false">Keeper</button>
       </div>
     </div>
   </section>
@@ -1166,8 +1168,6 @@
   };
   friendlyTeams.forEach(({name}, side) => el('friendly-team-choice').add(new Option(name, side)));
   el('friendly-team').onsubmit = event => { event.preventDefault(); startFriendly(); };
-  el('open-match-pass').onclick = () => friendlyMatch?.action('pass');
-  el('open-match-shoot').onclick = () => friendlyMatch?.action('shoot');
   function startFriendly() {
     const human = Number(el('friendly-team-choice').value);
     const [home, away] = friendlyTeams;
@@ -1178,13 +1178,16 @@
     gameCue('turn');
     friendlyMatch = mountFriendlyMatch(el('open-match-canvas'), el('open-match-stick'), {
       human, difficulty: el('computer-difficulty').value, onCue: gameCue,
-      onHud({ seconds, score, message, possession }) {
+      buttons: Object.fromEntries(['pass', 'shoot', 'press', 'keeper'].map(type => [type, el('open-match-' + type)])),
+      onHud({ seconds, score, message, possession, keeper }) {
         el('open-match-clock').textContent = '0' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
         el('open-match-score').textContent = score.join(' – ');
         el('open-match-message').textContent = message;
         el('open-match-message').hidden = !message;
         el('open-match-pass').textContent = possession ? 'Pass' : 'Switch';
-        el('open-match-shoot').textContent = possession ? 'Shoot' : 'Tackle';
+        el('open-match-shoot').textContent = possession ? (keeper ? 'Clear' : 'Shoot') : 'Tackle';
+        el('open-match-press').textContent = possession ? 'Sprint' : 'Press';
+        el('open-match-keeper').setAttribute('aria-pressed', String(keeper));
       },
       onFinish(score) {
         const difference = score[human] - score[1 - human];
