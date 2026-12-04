@@ -66,7 +66,7 @@
     #practice .field-shell,#arena .field-shell{border:0;border-radius:2px}
     #auth-message{margin:0 0 12px;padding:10px 12px;border-inline-start:3px solid var(--gold);background:#362c21;color:#ffe0a0;font-weight:700;scroll-margin-block:12px}
     .shot-result{
-      position:absolute;inset:0;display:grid;place-items:center;text-align:center;
+      position:fixed;inset:0;z-index:10;display:grid;place-items:center;text-align:center;
       pointer-events:none;background:#06112269;container-type:inline-size;
     }
     .shot-result-content{
@@ -80,7 +80,7 @@
     }
     .shot-result-shooter{animation:result-name .26s ease-out both}
     .shot-result-outcome{animation:result-hit .38s cubic-bezier(.22,.8,.25,1.2) both}
-    .shot-result-score{animation:result-name .24s .17s ease-out both}
+    .shot-result-score{animation:result-name .24s .08s ease-out both}
     @keyframes result-name{from{opacity:0;transform:translateY(7px)}}
     @keyframes result-hit{from{opacity:0;transform:scale(.73)}}
     @media(prefers-reduced-motion:reduce){

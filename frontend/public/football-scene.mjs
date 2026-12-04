@@ -20,7 +20,7 @@ const MOTION_FRAME_COUNT = 36;
 const MOTION_COLUMNS = 6;
 const FRAME_SIZE = 256;
 const CATCH_SEQUENCE_MS = 1150;
-const SHOT_RESULT_MS = 1250;
+const SHOT_RESULT_MS = 1650;
 
 // Approximate glove positions in the keeper atlas, from ready stance to landing.
 const gloveAnchors = [[.50, .55], [.76, .51], [.89, .32], [.93, .31], [.94, .54]];
