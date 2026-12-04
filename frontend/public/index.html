@@ -80,6 +80,9 @@
     }
     .shot-result-shooter{animation:result-name .26s ease-out both}
     .shot-result-outcome{animation:result-hit .38s cubic-bezier(.22,.8,.25,1.2) both}
+    .shot-result:is([data-outcome="saved"],[data-outcome="caught"]) .shot-result-outcome{color:#86efff}
+    .shot-result:is([data-outcome="wide"],[data-outcome="over"]) .shot-result-outcome{color:#ffda8a}
+    .shot-result[data-outcome="goal"] .shot-result-outcome{text-shadow:0 0 .3em #d5ff004c}
     .shot-result-score{animation:result-name .24s .08s ease-out both}
     @keyframes result-name{from{opacity:0;transform:translateY(7px)}}
     @keyframes result-hit{from{opacity:0;transform:scale(.73)}}
@@ -92,6 +95,7 @@
     .game-settings{justify-self:start;color:var(--paper);font-size:.88rem}
     .game-settings summary{cursor:pointer}
     .game-settings label{display:inline-grid;margin:8px 10px 0 0}
+    .game-settings input[type="range"]{accent-color:var(--lime);min-height:36px;padding:0}
     .turn-overlay{
       position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;
       font-size:clamp(1rem,4.2vw,3rem);font-weight:950;text-align:center;text-transform:uppercase;
@@ -241,6 +245,8 @@
       <summary>Game settings</summary>
       <label>Computer difficulty <select id="computer-difficulty"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select></label>
       <label>Solo match pace <select id="solo-pace"><option value=".85">Relaxed</option><option value="1" selected>Normal</option><option value="1.15">Fast</option></select></label>
+      <label>Music volume <input id="music-volume" type="range" min="0" max="100" step="5" value="35"></label>
+      <label>Sound effects <input id="effects-volume" type="range" min="0" max="100" step="5" value="75"></label>
     </details>
     <button id="wallet-tab" class="secondary" type="button">Player wallet</button>
   </section>
@@ -348,6 +354,7 @@
 <script type="module">
   import { startPractice, playPracticeKick, computerDive, computerShot, keepingDrillShots } from '/practice.mjs';
   import { mountFootballScene } from '/football-scene.mjs';
+  import { createGameAudio } from '/game-audio.mjs';
   import { goalZone, simulateKick } from '/kick-geometry.mjs';
   const el = id => document.getElementById(id);
   const naira = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' });
@@ -369,10 +376,30 @@
   let friendAnimating = false;
   let friendSceneFailed = false;
   function show(message) { el('status').textContent = message; }
+  const audio = createGameAudio();
+  const unlockAudio = () => audio.unlock();
+  document.addEventListener('pointerdown', unlockAudio);
+  document.addEventListener('keydown', unlockAudio);
+  const gameCue = name => audio.cue(name);
+  for (const type of ['music', 'effects']) {
+    const volume = el(type + '-volume');
+    const apply = () => audio.setVolume(type, Number(volume.value) / 100);
+    try {
+      const saved = localStorage.getItem('spotkick-' + type + '-volume');
+      if (saved !== null) volume.value = saved;
+    } catch {}
+    apply();
+    volume.oninput = () => {
+      apply();
+      try { localStorage.setItem('spotkick-' + type + '-volume', volume.value); } catch {}
+      if (type === 'effects') audio.cue('turn');
+    };
+  }
   function announceTurn(id, key, label) {
     const overlay = el(id);
     if (overlay.dataset.kick === key) return;
     overlay.dataset.kick = key;
+    audio.cue('turn');
     overlay.firstElementChild.textContent = label;
     overlay.hidden = false;
     overlay.getAnimations().forEach(animation => animation.cancel());
@@ -389,7 +416,10 @@
     el('result-info').textContent = info;
     el('result-info').hidden = !info;
     showScene('result');
-    if (!alreadyOpen) el('result-title').focus();
+    if (!alreadyOpen) {
+      el('result-title').focus();
+      if (outcome !== 'cancelled') audio.cue(outcome === 'win' ? 'win' : 'full-time');
+    }
   }
   el('result-menu').onclick = () => {
     leaveSolo();
@@ -417,6 +447,7 @@
     el('site-header').hidden = scene !== 'hub';
     el('logout').hidden = scene !== 'hub' || !token;
     document.body.dataset.scene = scene;
+    audio.setScene(scene);
   }
   document.querySelectorAll('[data-home]').forEach(button => button.onclick = () => {
     leaveSolo();
@@ -458,6 +489,7 @@
     const overlay = el(id);
     if (!shot) { overlay.hidden = true; return; }
     const { shooter, score } = describe(shot);
+    overlay.dataset.outcome = shot.outcome ?? (shot.goal ? 'goal' : 'saved');
     overlay.querySelector('.shot-result-shooter').textContent = shooter;
     overlay.querySelector('.shot-result-outcome').textContent = shotLabels[shot.outcome] ?? (shot.goal ? 'Goal!' : 'Saved!');
     overlay.querySelector('.shot-result-score').textContent = score;
@@ -474,7 +506,7 @@
       ' – Computer ' + (practice.computer + Number(shot.goal && shooter === 'Computer')) };
   }
   mountFootballScene(el('practice-scene'), finishSoloKick, takePracticeKick,
-    shot => showShotResult('solo-shot-result', shot, soloShotResult), actionSpeed).then(scene => { practiceScene = scene; renderPractice(); })
+    shot => showShotResult('solo-shot-result', shot, soloShotResult), actionSpeed, gameCue).then(scene => { practiceScene = scene; renderPractice(); })
     .catch(() => { el('practice-call').textContent = 'The pitch could not load. Reload to try again.'; });
   mountFootballScene(el('friend-scene'), action => {
     friendAnimating = false;
@@ -496,7 +528,7 @@
         if (activeMode === 'friend') renderMatch();
       }
     });
-  }, shot => showShotResult('friend-shot-result', shot, result => result.resultCard), actionSpeed).then(scene => {
+  }, shot => showShotResult('friend-shot-result', shot, result => result.resultCard), actionSpeed, gameCue).then(scene => {
     friendScene = scene;
     if (activeMode === 'friend' && room) renderMatch();
   }).catch(() => {

@@ -232,6 +232,7 @@ async function route(req, res) {
     '/': ['index.html', 'text/html'],
     '/operations/withdrawals': ['withdrawal-review.html', 'text/html'],
     '/sw.js': ['sw.js', 'text/javascript'],
+    '/game-audio.mjs': ['game-audio.mjs', 'text/javascript'],
     '/practice.mjs': ['practice.mjs', 'text/javascript'],
     '/football-scene.mjs': ['football-scene.mjs', 'text/javascript'],
     '/kick-geometry.mjs': ['kick-geometry.mjs', 'text/javascript'],

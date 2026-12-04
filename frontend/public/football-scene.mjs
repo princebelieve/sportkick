@@ -125,7 +125,7 @@ function cutoutStrip(bitmap, columns) {
   return { canvas, frameWidth, frameHeight: canvas.height, columns, bounds };
 }
 
-export async function mountFootballScene(canvas, onFinish = () => {}, onInput = () => {}, onResult = () => {}, actionSpeed = () => 1) {
+export async function mountFootballScene(canvas, onFinish = () => {}, onInput = () => {}, onResult = () => {}, actionSpeed = () => 1, onCue = () => {}) {
   const ctx = canvas.getContext('2d');
   const portrait = window.matchMedia('(max-width:600px) and (orientation:portrait)');
   canvas.width = WIDTH;
@@ -370,6 +370,14 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
       const diveAt = play.diveAt ?? play.previewDive?.at ?? (play.live || play.timed ? Infinity : CONTACT);
       const force = play.diveForce ?? play.previewDive?.force ?? 1;
       const impact = play.impactPhase ?? arrival;
+      if (t >= CONTACT && !play.contactPlayed) {
+        play.contactPlayed = true;
+        onCue('kick');
+      }
+      if (play.outcome && t >= impact && !play.impactPlayed) {
+        play.impactPlayed = true;
+        onCue(play.outcome);
+      }
       const madeSave = play.outcome === 'caught' || play.outcome === 'saved';
       const clock = madeSave ? Math.min(t, impact) : t;
       const dive = diveProgress(diveAt, clock, force, play.diveSpeed ?? play.previewDive?.speed);
