@@ -244,16 +244,41 @@
       #hub .hub-actions button{min-height:48px;padding-block:5px}
       #hub .hub-actions button span{margin-top:0}
     }
-    #open-match{width:min(100%,960px);margin:0 auto;padding:0;border:0;background:none;box-shadow:none}
-    body[data-scene="open-match"] main{width:min(100% - 16px,1100px);margin:8px auto}
-    .open-match-hud{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;margin:0 0 6px}
+    .friendly-lineup{display:grid;gap:5px;width:min(35vw,200px);padding:8px;border:1px solid #ffffff50;background:#102b20d9;border-radius:6px;text-align:center}
+    .friendly-lineup-row{display:flex;justify-content:space-evenly;gap:3px}
+    .friendly-shirt{min-width:1.55rem;padding:.12rem .2rem;border-radius:4px;color:#112016;font-weight:900;font-size:.75rem}
+    #open-match-intro-content{display:grid;justify-items:center;gap:8px}
+    #open-match-lineups{display:flex;gap:8px}
+    #open-match-intro[data-phase="stadium"]{
+      background:linear-gradient(#07142655,#071426c9),url('/assets/wide-stadium.png') center 48%/cover
+    }
+    #open-match-intro[data-phase="stadium"] #open-match-lineups{display:none}
+    #open-match-intro[data-phase="lineups"] #open-match-lineups{animation:friendly-reveal .38s ease-out both}
+    .open-match-message[data-goal="true"]{z-index:1;background:#08142155}
+    .open-match-message[data-goal="true"] .friendly-goal{animation:friendly-reveal .26s ease-out both}
+    .friendly-goal{display:grid;justify-items:center;gap:.25em;padding:.55em 1.5em;background:#0a182beb;border-block:1px solid var(--lime);text-align:center}
+    .friendly-goal b{font-size:clamp(2rem,7vw,5rem);line-height:1;color:var(--lime)}
+    .friendly-goal small{font-size:clamp(.85rem,2vw,1.2rem)}
+    @keyframes friendly-reveal{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+    @media(prefers-reduced-motion:reduce){.friendly-goal,#open-match-intro[data-phase="lineups"] #open-match-lineups{animation:none!important}}
+    .friendly-break{position:absolute;z-index:3;inset:0;display:grid;place-items:center;background:#071420df;padding:10px;overflow:auto}
+    .friendly-break article{width:min(100%,430px);padding:10px;text-align:center}
+    .friendly-report{margin:8px auto;width:min(100%,420px);font-size:.85rem}
+    .friendly-report table{border-collapse:collapse;width:100%}
+    .friendly-report th,.friendly-report td{padding:3px 6px;border-bottom:1px solid #ffffff28;text-align:center}
+    .friendly-report p{margin:6px 0}
+    #open-match-result-report{width:100%}
+    .open-match-input[aria-hidden="true"]{visibility:hidden}
+    #open-match{position:relative;width:100%;margin:0 auto;padding:0;border:0;background:none;box-shadow:none}
+    body[data-scene="open-match"] main{width:100%;margin:0 auto}
+    .open-match-hud{position:absolute;z-index:2;inset:8px 8px auto;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;margin:0 0 6px}
     .open-match-tools{display:flex;align-items:center;gap:6px}
     .open-match-hud button{min-height:38px;padding:6px 10px}
     .open-match-score{margin:0!important;min-height:38px;gap:8px;padding:3px 6px;text-align:center;font-size:clamp(.65rem,2.2vw,1rem)}
     .open-match-score b,.open-match-clock{color:var(--lime);font-variant-numeric:tabular-nums;white-space:nowrap}
     .open-match-clock{font-weight:900}
-    .open-match-field{width:min(100%,calc((100dvh - 176px) * 12 / 7));min-width:min(100%,280px);margin-inline:auto}
-    #open-match-canvas{display:block;width:100%;height:auto;aspect-ratio:12/7;border-radius:6px;background:#122726;touch-action:none}
+    .open-match-field{width:100%;margin-inline:auto}
+    #open-match-canvas{display:block;width:100%;height:100dvh;object-fit:fill;background:#122726;touch-action:none}
     .open-match-message{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font-size:clamp(1rem,4vw,2.5rem);font-weight:950;text-shadow:0 3px 10px #000}
     .open-match-intro{
       position:absolute;inset:0;display:grid;place-items:center;padding:20px;
@@ -265,32 +290,22 @@
       padding:.45em .8em;background:#0a182be8;border-inline-start:3px solid var(--lime);
     }
     .open-match-cinematic{
-      position:absolute;left:8px;right:8px;top:8px;display:flex;align-items:center;
+      position:absolute;left:8px;right:8px;top:56px;display:flex;align-items:center;
       justify-content:space-between;gap:8px;pointer-events:none
     }
     .open-match-cinematic strong{background:#0a182bed;color:var(--lime);padding:.38em .7em;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase}
     .open-match-cinematic button{pointer-events:auto;padding:3px 10px;min-height:36px}
-    .open-match-input{width:min(100%,790px);margin:6px auto 0;display:flex;align-items:center;justify-content:space-between;gap:12px}
-    .open-match-input p{font-size:.78rem;text-align:center}
-    #open-match-keeper-help{margin:4px auto 0;text-align:center;font-size:.78rem;color:var(--paper)}
+    .open-match-input{position:absolute;inset:auto 12px max(10px,env(safe-area-inset-bottom));pointer-events:none;display:flex;align-items:end;justify-content:space-between;gap:12px}
+    .open-match-input :is(button,.match-stick){pointer-events:auto}
+    .open-match-input p{font-size:.75rem;text-align:center;background:#081726c9;padding:5px 8px;border-radius:6px}
+    #open-match-keeper-help{position:absolute;inset:54px 0 auto;width:max-content;max-width:90%;margin:auto;padding:4px 8px;background:#081726e8;text-align:center;font-size:.78rem;color:var(--paper);pointer-events:none}
     .open-match-buttons{display:grid;grid-template-columns:repeat(2,minmax(64px,auto));justify-content:end;gap:6px}
-    .open-match-buttons button{min-width:68px;min-height:42px;padding:5px 9px;touch-action:none}
+    .open-match-buttons button{min-width:56px;min-height:50px;padding:3px 6px;border-radius:50%;touch-action:none;background:#0b222ed9;color:#fff;border:1px solid #c1d9e67a;font-size:.7rem}
+    .open-match-buttons button::before{content:attr(data-symbol);display:block;font-size:1rem;line-height:1.1;color:var(--lime)}
     .match-stick{position:relative;width:72px;height:72px;flex:none;touch-action:none;border:1px solid #ffffff40;border-radius:50%;background:#172c34}
     .match-stick::after{content:'';position:absolute;inset:22px;border-radius:50%;background:#d7ff42;transform:translate(var(--stick-x,0px),var(--stick-y,0px));pointer-events:none}
     @media(hover:hover) and (pointer:fine){.match-stick{visibility:hidden}}
     @media(hover:none){.open-match-input p{display:none}}
-    @media(orientation:portrait) and (max-width:600px){
-      #open-match{min-height:calc(100dvh - 16px);display:grid;align-content:center;gap:8px}
-      .open-match-field{width:min(100%,max(180px,calc((100dvh - 160px) * 7 / 12)));min-width:0}
-      #open-match-canvas{aspect-ratio:7/12}
-      .open-match-input{margin-top:4px}
-    }
-    @media(orientation:landscape) and (max-height:530px){
-      .open-match-field{width:min(100%,calc((100dvh - 75px) * 12 / 7))}
-      .open-match-input{position:absolute;inset:auto 8px 7px;max-width:none;pointer-events:none;width:auto}
-      .open-match-input :is(button,.match-stick){pointer-events:auto}
-      .open-match-input p{display:none}
-    }
     #match-pause{
       width:min(90vw,390px);padding:24px;border-radius:14px;border:1px solid #526372;
       background:#101d31;color:var(--paper);text-align:center;box-shadow:0 14px 60px #0007;
@@ -360,10 +375,11 @@
   <section id="friendly-setup" class="scene-screen setup-card" hidden>
     <div class="scene-topbar"><button class="secondary" data-home>Back</button><strong>Friendly match</strong></div>
     <h2>Choose your team</h2>
-    <p>Five-a-side football against the computer. 90 seconds of play.</p>
-    <p>Tap your keeper or press G to take control. Move him like an outfield player. Use Pass or Clear to release the ball.</p>
+
     <form id="friendly-team">
       <label>Team <select id="friendly-team-choice"></select></label>
+      <label>Formation <select id="friendly-formation"></select></label>
+      <label>Difficulty <select id="friendly-difficulty"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
       <button id="friendly-kickoff">Kick off</button>
       <p id="friendly-loading" role="status" hidden></p>
     </form>
@@ -375,22 +391,27 @@
       <div class="open-match-tools"><time class="open-match-clock" id="open-match-clock">01:30</time><button class="secondary" data-pause>Pause</button></div>
     </div>
     <div class="open-match-field field-shell">
-      <canvas id="open-match-canvas" tabindex="0" aria-label="Five-a-side pitch. Tap a teammate to select. Drag to move. Keyboard controls are listed below."></canvas>
+      <canvas id="open-match-canvas" tabindex="0" aria-label="Eleven-a-side pitch. The player nearest the ball is selected automatically. Drag to move. Keyboard controls are listed below."></canvas>
       <strong class="open-match-message" id="open-match-message" role="status" hidden></strong>
-      <div class="open-match-intro" id="open-match-intro" hidden><strong id="open-match-intro-teams"></strong></div>
+      <div class="open-match-intro" id="open-match-intro" hidden><div id="open-match-intro-content"><strong id="open-match-intro-teams"></strong><div id="open-match-lineups"></div></div></div>
+      <div id="open-match-break" class="friendly-break" hidden><article>
+        <h2>Half time</h2><p id="open-match-break-score"></p><div id="open-match-break-report"></div>
+        <label>Bring on No. 12 <select id="open-match-substitute"><option value="">Keep lineup</option></select></label>
+        <button id="open-match-resume" type="button">Start second half</button>
+      </article></div>
       <div class="open-match-cinematic" id="open-match-cinematic" hidden>
         <strong id="open-match-cinematic-label"></strong>
         <button id="open-match-skip" class="secondary" type="button">Skip</button>
       </div>
     </div>
-    <div class="open-match-input">
+    <div class="open-match-input" id="open-match-input">
       <div id="open-match-stick" class="match-stick" aria-hidden="true"></div>
-      <p>Tap a player to select. Drag the pitch or use arrows to move.<br>J Pass or switch · K Shoot or tackle · Shift Sprint or press · G Keeper</p>
+      <p>Drag the pitch or use arrows to move.<br>J Pass &middot; K Shoot or slide &middot; Shift Sprint</p>
       <div class="open-match-buttons">
         <button id="open-match-pass" class="secondary" type="button">Pass</button>
         <button id="open-match-shoot" type="button">Shoot</button>
         <button id="open-match-press" class="secondary" type="button">Sprint</button>
-        <button id="open-match-keeper" class="secondary" type="button" aria-pressed="false">Keeper</button>
+        <button id="open-match-through" class="secondary" type="button">Through</button>
       </div>
     </div>
     <p id="open-match-keeper-help" role="status" hidden></p>
@@ -488,7 +509,7 @@
   import { startPractice, playPracticeKick, computerDive, computerShot, keepingDrillShots } from '/practice.mjs';
   import { mountFootballScene } from '/football-scene.mjs';
   import { createGameAudio } from '/game-audio.mjs';
-  import { friendlyTeams, loadFriendlyArt, mountFriendlyMatch } from '/friendly-match.mjs';
+  import { friendlyFormations, friendlyTeams, loadFriendlyArt, mountFriendlyMatch } from '/friendly-match.mjs';
   import { goalZone, simulateKick } from '/kick-geometry.mjs';
   const el = id => document.getElementById(id);
   const naira = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' });
@@ -550,6 +571,7 @@
     el('result-stage').textContent = stage;
     el('result-title').textContent = title;
     el('result-score').textContent = score;
+    el('open-match-result-report')?.remove();
     el('result-info').textContent = info;
     el('result-info').hidden = !info;
     showScene('result');
@@ -1244,6 +1266,77 @@
     el('friendly-team-choice').focus();
   };
   friendlyTeams.forEach(({name}, side) => el('friendly-team-choice').add(new Option(name, side)));
+  Object.keys(friendlyFormations).forEach(shape => el('friendly-formation').add(new Option(shape)));
+  for (let number = 2; number <= 11; number++) {
+    el('open-match-substitute').add(new Option('Replace No. ' + number, number));
+  }
+  el('open-match-resume').onclick = () => {
+    friendlyMatch?.resumeHalf(Number(el('open-match-substitute').value));
+    el('open-match-canvas').focus();
+  };
+
+  function lineupCard(team, shape) {
+    const card = document.createElement('div');
+    card.className = 'friendly-lineup';
+    const title = document.createElement('b');
+    title.textContent = team.name + ' / ' + shape;
+    card.append(title);
+    const lines = [1, ...shape.split('-').map(Number)];
+    let number = 12;
+    for (const count of lines.reverse()) {
+      const row = document.createElement('div');
+      row.className = 'friendly-lineup-row';
+      for (let index = 0; index < count; index++) {
+        const shirt = document.createElement('span');
+        shirt.className = 'friendly-shirt';
+        shirt.style.backgroundColor = team.shirt;
+        shirt.textContent = --number;
+        row.prepend(shirt);
+      }
+      card.append(row);
+    }
+    return card;
+  }
+
+  function friendlyReport(stats, goals = [], substitutions = []) {
+    const report = document.createElement('div');
+    report.className = 'friendly-report';
+    const table = document.createElement('table');
+    const header = table.insertRow();
+    for (const name of [friendlyTeams[0].name, 'Match stats', friendlyTeams[1].name]) {
+      const cell = document.createElement('th');
+      cell.scope = 'col';
+      cell.textContent = name;
+      header.append(cell);
+    }
+    const total = stats[0].possession + stats[1].possession;
+    const homeShare = total ? Math.round(100 * stats[0].possession / total) : 50;
+    const rows = [
+      [homeShare + '%', 'Possession', (100 - homeShare) + '%'],
+      [stats[0].shots, 'Shots', stats[1].shots],
+      [stats[0].completed + '/' + stats[0].passes, 'Passes completed', stats[1].completed + '/' + stats[1].passes],
+      [stats[0].corners, 'Corners', stats[1].corners],
+      [stats[0].fouls, 'Fouls', stats[1].fouls],
+      [stats[0].offsides, 'Offsides', stats[1].offsides],
+    ];
+    for (const row of rows) {
+      const item = table.insertRow();
+      for (const value of row) item.insertCell().textContent = value;
+    }
+    report.append(table);
+    for (const goal of goals) {
+      const event = document.createElement('p');
+      event.textContent = goal.minute + ' min / ' + friendlyTeams[goal.side].name +
+        (goal.number ? ' / No. ' + goal.number : '') + (goal.ownGoal ? ' (own goal)' : '');
+      report.append(event);
+    }
+    for (const { side, off, on, minute } of substitutions) {
+      const event = document.createElement('p');
+      event.textContent = minute + ' min / ' + friendlyTeams[side].name + ' / No. ' + on + ' replaces No. ' + off;
+      report.append(event);
+    }
+    return report;
+  }
   el('friendly-team').onsubmit = event => { event.preventDefault(); startFriendly(); };
   el('open-match-skip').onclick = () => friendlyMatch?.skipCinematic();
   async function startFriendly() {
@@ -1271,43 +1364,88 @@
     el('open-match-home').textContent = home.name + (human === 0 ? ' (you)' : '');
     el('open-match-away').textContent = away.name + (human === 1 ? ' (you)' : '');
     el('open-match-intro-teams').textContent = home.name + ' vs ' + away.name;
+    const formation = el('friendly-formation').value;
+    el('open-match-lineups').replaceChildren(...friendlyTeams.map((team, side) =>
+      lineupCard(team, side === human ? formation : '4-3-3')));
+    el('open-match-break').hidden = true;
     showScene('open-match');
     el('open-match-canvas').focus();
     gameCue('turn');
     friendlyMatch = mountFriendlyMatch(el('open-match-canvas'), el('open-match-stick'), {
-      human, difficulty: el('computer-difficulty').value, onCue: gameCue, art,
-      buttons: Object.fromEntries(['pass', 'shoot', 'press', 'keeper'].map(type => [type, el('open-match-' + type)])),
-      onHud({ seconds, score, message, possession, keeper, keeperHolding, restart, cinematic }) {
-        el('open-match-clock').textContent = '0' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+      human, formation, difficulty: el('friendly-difficulty').value, onCue: gameCue, art,
+      buttons: Object.fromEntries(['pass', 'shoot', 'press', 'through'].map(type => [type, el('open-match-' + type)])),
+      onHud({ minute, half, halftime, halfStats, score, message, goal, possession, keeper, keeperHolding, restart, cinematic, introPhase }) {
+        el('open-match-clock').textContent = minute + ' min / ' + (half === 1 ? '1st' : '2nd');
+        el('open-match-input').setAttribute('aria-hidden', String(Boolean(cinematic || halftime)));
+        const breakScreen = el('open-match-break');
+        if (halftime && breakScreen.hidden) {
+          el('open-match-break-score').textContent = home.name + ' ' + score.join(' - ') + ' ' + away.name;
+          el('open-match-break-report').replaceChildren(friendlyReport(halfStats));
+          el('open-match-substitute').value = '';
+          breakScreen.hidden = false;
+          el('open-match-resume').focus();
+        } else if (!halftime) breakScreen.hidden = true;
+        el('open-match-intro').dataset.phase = introPhase;
         el('open-match-score').textContent = score.join(' – ');
-        el('open-match-message').textContent = restart?.yours ? message + ' ? ' + restart.seconds + 's' : message;
-        el('open-match-message').hidden = !message || Boolean(cinematic);
+        const call = el('open-match-message');
+        call.hidden = !message || Boolean(cinematic || halftime);
+        if (goal) {
+          if (call.dataset.goal !== 'true') {
+            const panel = document.createElement('span');
+            panel.className = 'friendly-goal';
+            const scorer = document.createElement('small');
+            scorer.textContent = friendlyTeams[goal.side].name + (goal.number ? ' / No. ' + goal.number : '');
+            const title = document.createElement('b');
+            title.textContent = goal.ownGoal ? 'Own goal' : 'Goal!';
+            const result = document.createElement('small');
+            result.textContent = home.name + ' ' + score.join(' - ') + ' ' + away.name;
+            panel.append(scorer, title, result);
+            call.replaceChildren(panel);
+          }
+        } else {
+          call.textContent = restart?.yours ? message + ' / ' + restart.seconds + 's' : message;
+        }
+        call.dataset.goal = String(Boolean(goal));
         el('open-match-intro').hidden = cinematic !== 'intro';
         el('open-match-cinematic').hidden = !cinematic;
         el('open-match-cinematic-label').textContent = cinematic === 'replay' ? 'Goal replay' : 'Friendly match';
-        el('open-match-pass').textContent = restart?.yours ? 'Restart' : possession ? 'Pass' : 'Switch';
+        el('open-match-pass').textContent = restart?.yours ? 'Restart' : keeperHolding !== null ? 'Throw' : 'Pass';
         el('open-match-shoot').textContent = restart?.label === 'Penalty' ? 'Shoot'
-          : possession ? (keeper ? 'Clear' : 'Shoot') : 'Tackle';
-        el('open-match-press').textContent = possession ? 'Sprint' : 'Press';
-        const keeperButton = el('open-match-keeper');
-        keeperButton.setAttribute('aria-pressed', String(keeper));
-        keeperButton.disabled = Boolean(restart || cinematic);
-        el('open-match-pass').disabled = Boolean(cinematic || (restart && !restart.yours));
+          : possession ? (keeper ? 'Clear' : 'Shoot') : 'Slide';
+        el('open-match-press').textContent = 'Sprint';
+        const throughButton = el('open-match-through');
+        throughButton.textContent = possession ? 'Through' : 'Press';
+        throughButton.disabled = Boolean(restart || cinematic || keeperHolding !== null);
+        const symbols = { Pass: '\u2192', Throw: '\u2934', Switch: '\u21c4', Restart: '\u25b6',
+          Shoot: '\u25c9', Clear: '\u2197', Slide: '\u21e2', Sprint: '\u00bb', Through: '\u21e5', Press: '\u25ce' };
+        for (const type of ['pass', 'shoot', 'press', 'through']) {
+          const button = el('open-match-' + type);
+          button.dataset.symbol = symbols[button.textContent];
+        }
+        el('open-match-pass').disabled = Boolean(cinematic || (restart ? !restart.yours : !possession));
         el('open-match-shoot').disabled = Boolean(cinematic || (restart && (!restart.yours ||
           !['Penalty', 'Free kick', 'Corner kick'].includes(restart.label))));
         el('open-match-press').disabled = Boolean(restart || cinematic);
         const help = el('open-match-keeper-help');
-        help.hidden = !keeper || Boolean(restart);
+        const aimRestart = restart?.yours && ['Penalty', 'Free kick', 'Indirect free kick', 'Corner kick'].includes(restart.label);
+        help.hidden = !aimRestart && (!keeper || Boolean(restart));
+        if (aimRestart) {
+          help.textContent = 'Tap the pitch or drag and release to aim.';
+          return;
+        }
         help.textContent = keeperHolding === null ? 'You control the keeper. Move to cover the goal.'
-          : 'Release the ball in ' + keeperHolding + 's. Pass or clear.';
+          : 'Release the ball in ' + keeperHolding + 's. Throw or clear.';
       },
-      onFinish(score) {
+      onFinish({ score, stats, goals, substitutions }) {
         const difference = score[human] - score[1 - human];
         showResult({
           title: difference > 0 ? 'You won' : difference < 0 ? 'Computer wins' : 'Draw',
           score: home.name + ' ' + score[0] + ' – ' + away.name + ' ' + score[1],
           info: 'Friendly match', outcome: difference > 0 ? 'win' : difference < 0 ? 'loss' : 'draw',
         });
+        const report = friendlyReport(stats, goals, substitutions);
+        report.id = 'open-match-result-report';
+        el('result-info').after(report);
         const replay = document.createElement('button');
         replay.textContent = 'Play again';
         replay.onclick = startFriendly;

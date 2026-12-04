@@ -45,8 +45,7 @@ test('the last touch decides a kick-in, goal clearance or corner', () => {
 
 test('the keeper handles an opponent shot inside the box and must release in four seconds', () => {
   const match = openPlay();
-  match.action('keeper');
-  const keeper = match.state.selected;
+  const keeper = match.state.players.find(player => player.side === 0 && player.keeper);
   placeBall(match, { x: keeper.x + 18, y: keeper.y, lastTouch: 1, shot: true });
   match.step(.02);
   assert.equal(match.state.ball.owner, keeper);
@@ -56,8 +55,7 @@ test('the keeper handles an opponent shot inside the box and must release in fou
   assert.equal(match.state.restart.taker.side, 1);
 
   const outside = openPlay();
-  outside.action('keeper');
-  const outKeeper = outside.state.selected;
+  const outKeeper = outside.state.players.find(player => player.side === 0 && player.keeper);
   Object.assign(outKeeper, { x: 205, y: 280 });
   placeBall(outside, { x: 211, y: 280, lastTouch: 1, shot: true });
   outside.step(.02);
@@ -97,4 +95,74 @@ test('the tracking camera crops around play, preserves the pitch edges, and maps
   }
   for (let i = 0; i < 50; i++) camera.update(.04, { ball: { x: 480, y: 280 }, wide: true });
   assert.ok(camera.state.zoom < 1.001);
+});
+
+test('steering the automatically selected nearest defender into the ball wins it', () => {
+  const match = openPlay();
+  match.step(.23);
+  match.step(.23);
+  const outfield = match.state.players.filter(player => !player.keeper && player.side === 0);
+  const [defender, supportA, supportB, far, ...others] = outfield;
+  for (const player of others) Object.assign(player, { x: 200, y: 440 });
+  const opponent = match.state.players.find(player => !player.keeper && player.side === 1);
+  Object.assign(opponent, { x: 400, y: 280, dx: -1, dy: 0 });
+  Object.assign(defender, { x: 369, y: 280 });
+  Object.assign(supportA, { x: 300, y: 230 });
+  Object.assign(supportB, { x: 290, y: 320 });
+  Object.assign(far, { x: 125, y: 280 });
+  placeBall(match, { owner: opponent, x: 387, y: 280, lastTouch: 1 });
+  match.state.selected = far;
+  match.step(.02, { x: 1, y: 0 });
+  assert.equal(match.state.selected, defender);
+  assert.equal(match.state.ball.owner, defender);
+  assert.ok(supportA.x > 300 && supportB.x > 290);
+});
+
+test('a directional pass hands control to the receiver while the ball is traveling', () => {
+  const match = openPlay();
+  const [passer, forward, back, wide, ...others] = match.state.players.filter(player => !player.keeper && player.side === 0);
+  for (const player of others) Object.assign(player, { x: 190, y: 440 });
+  Object.assign(passer, { x: 350, y: 280 });
+  Object.assign(forward, { x: 470, y: 280 });
+  Object.assign(back, { x: 270, y: 280 });
+  Object.assign(wide, { x: 350, y: 410 });
+  placeBall(match, { owner: passer, x: 363, y: 280, lastTouch: 0 });
+  match.step(.02, { x: 1, y: 0 });
+  match.action('through');
+  assert.equal(match.state.selected, forward);
+  assert.equal(match.state.ball.owner, null);
+  assert.ok(match.state.ball.vx > 0);
+  match.step(.02);
+  assert.equal(match.state.selected, forward);
+});
+
+test('an eleven-a-side match preserves its result across halftime and changes ends', () => {
+  const match = createFriendlyMatch({ formation: '5-3-2' });
+  const { state } = match;
+  assert.equal(state.players.filter(player => player.side === 0).length, 11);
+  assert.equal(state.players.filter(player => player.side === 1).length, 11);
+  assert.deepEqual(state.lineups, ['5-3-2', '4-3-3']);
+  const keeper = state.players.find(player => player.side === 0 && player.keeper);
+  match.action('pass');
+  state.time = 45.01;
+  match.step(.02);
+  assert.equal(state.halftime, true);
+  match.step(.02);
+  assert.equal(state.time, 45);
+  match.resumeHalf(7);
+  assert.equal(state.half, 2);
+  assert.equal(state.substitutions.length, 2);
+  assert.equal(state.players.find(player => player.side === 0 && player.number === 12)?.side, 0);
+  assert.ok(keeper.x > 800);
+  assert.equal(state.restart.taker.side, 1);
+  for (let i = 0; i < 20; i++) match.step(.04);
+  placeBall(match, { x: 44, y: 245, vx: -550, shot: true, lastTouch: 0, looseFor: 1 });
+  match.step(.03);
+  assert.deepEqual(state.score, [1, 0]);
+  assert.equal(state.goals[0].side, 0);
+  for (let i = 0; i < 125; i++) match.step(.04);
+  state.time = .01;
+  match.step(.02);
+  assert.equal(state.finished, true);
+  assert.deepEqual(state.score, [1, 0]);
 });
