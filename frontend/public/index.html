@@ -199,6 +199,41 @@
     #hub .hub-actions button span{margin-top:4px;color:#d0e0d8;opacity:1}
     #hub .hub-actions button:hover,#hub .hub-actions button:focus-visible{background:#244127}
     #wallet-tab{justify-self:start}
+    #start-game:focus-visible,#hub button:focus-visible,#hub summary:focus-visible,.result-options button:focus-visible{
+      outline:2px solid #fff;outline-offset:4px;
+    }
+    @media(prefers-reduced-motion:no-preference){
+      #start-game,#result-actions button:first-child{
+        animation:primary-breath 3.8s .45s ease-in-out infinite;
+      }
+      #hub h2,#hub .hub-actions button,#hub .game-settings,#wallet-tab{
+        animation:menu-enter .36s var(--menu-delay,0ms) cubic-bezier(.2,.8,.25,1) backwards;
+      }
+      #hub .hub-actions button{
+        animation:menu-enter .36s var(--menu-delay) cubic-bezier(.2,.8,.25,1) backwards,
+          mode-breath 4.6s calc(var(--menu-delay) + .45s) ease-in-out infinite;
+      }
+      #hub .hub-actions button:nth-child(1){--menu-delay:65ms}
+      #hub .hub-actions button:nth-child(2){--menu-delay:125ms}
+      #hub .hub-actions button:nth-child(3){--menu-delay:185ms}
+      #hub .hub-actions button:nth-child(4){--menu-delay:245ms}
+      #hub .game-settings{--menu-delay:295ms}
+      #wallet-tab{--menu-delay:345ms}
+      #hub :is(button,details):focus-within,#start-game:is(:hover,:focus-visible,:active),
+      #result-actions button:is(:hover,:focus-visible,:active){animation:none}
+    }
+    @keyframes menu-enter{
+      from{opacity:0;transform:translateY(10px)}
+      to{opacity:1;transform:translateY(0)}
+    }
+    @keyframes primary-breath{
+      0%,100%{scale:1;box-shadow:0 7px 20px #8cc40024}
+      50%{scale:1.022;box-shadow:0 8px 27px #b8fa0042}
+    }
+    @keyframes mode-breath{
+      0%,100%{box-shadow:inset 0 0 0 #bcff0000}
+      50%{box-shadow:inset 5px 0 18px -11px #c9ff0077}
+    }
     @media(max-width:700px) and (orientation:portrait){#hub .hub-actions{grid-template-columns:1fr}}
     @media(max-height:450px) and (orientation:landscape){
       #hub{min-height:auto;gap:8px;padding-block:8px}
