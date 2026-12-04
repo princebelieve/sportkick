@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SpotKick Football</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;background:#091a25;color:#fff;font:600 16px system-ui,sans-serif}
+  [hidden]{display:none!important} canvas{display:block;width:100%;height:100dvh;touch-action:none;outline:none}
+  header,.controls{position:absolute;left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
+  header{top:max(10px,env(safe-area-inset-top))} .controls{bottom:max(12px,env(safe-area-inset-bottom));align-items:end}
+  header>* , .controls button, #stick{pointer-events:auto}
+  button,a{background:#0c2030e8;color:#fff;border:1px solid #b5dae65c;border-radius:10px;padding:9px 12px;font:inherit;text-decoration:none;touch-action:none}
+  button:active{background:#2e5157} button:disabled{opacity:.45}
+  #score{display:flex;gap:12px;align-items:center;padding:7px 13px;border-radius:8px;background:#0b1c2be8;text-align:center}
+  #score strong{color:#dbfc7e} #clock{font-size:.8rem} #call{position:absolute;top:64px;left:0;right:0;text-align:center;pointer-events:none;text-shadow:0 2px 5px #000}
+  #stick{width:84px;height:84px;background:#101e2aa8;border:1px solid #cbf5ff68;border-radius:50%;touch-action:none;display:grid;place-items:center}
+  #knob{width:35px;height:35px;border-radius:50%;background:#e6f5e9c9;pointer-events:none}
+  .actions{display:grid;grid-template-columns:repeat(2,66px);gap:6px} .actions button{height:56px;border-radius:50%;padding:2px;font-size:.7rem}
+  .actions span{display:block;font-size:1.3rem;line-height:1;color:#dfff90}
+  dialog{color:#fff;background:#112634;border:1px solid #a3d7e467;border-radius:16px;padding:24px;text-align:center;width:min(90vw,420px)} dialog::backdrop{background:#07151bb0}
+  dialog button{background:#dbfc7e;color:#102219} #status{position:absolute;inset:40% 8% auto;text-align:center}
+  @media (pointer:fine){#stick{visibility:hidden}}
+  @media (max-width:500px){#score{gap:6px;padding:5px 8px;font-size:.73rem}header>a,header>button{font-size:.75rem;padding:7px} #stick{width:72px;height:72px}}
+</style>
+<canvas id="pitch" tabindex="0" aria-label="Football pitch"></canvas>
+<header><a href="/">Back</a><div id="score"><span>Comets</span><strong id="result">0 - 0</strong><span>Falcons</span><time id="clock">0'</time></div><button id="pause" type="button">Pause</button></header>
+<p id="call" role="status"></p>
+<div class="controls">
+  <div id="stick" aria-hidden="true"><div id="knob"></div></div>
+  <div class="actions">
+    <button type="button" id="through"><span aria-hidden="true"></span><small></small></button>
+    <button type="button" id="shoot"><span aria-hidden="true"></span><small></small></button>
+    <button type="button" id="pass"><span aria-hidden="true"></span><small></small></button>
+    <button type="button" id="sprint"><span aria-hidden="true">&#187;</span>Sprint</button>
+  </div>
+</div>
+<dialog id="break"><h2 id="break-title"></h2><p id="break-score"></p><button id="continue" type="button"></button></dialog>
+<p id="status" role="status">Loading stadium...</p>
+<script src="./vendor/babylon.js"></script>
+<script type="module" src="./football-3d.mjs"></script>
+</html>

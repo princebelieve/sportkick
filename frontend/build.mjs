@@ -9,6 +9,10 @@ if (api.protocol !== 'https:' || api.origin !== value) {
 const output = new URL('./dist/', import.meta.url);
 await mkdir(output, { recursive: true });
 await cp(new URL('./public/', import.meta.url), output, { recursive: true });
+await mkdir(new URL('vendor/', output), { recursive: true });
+for (const file of ['babylon.js', 'license.md', 'NOTICE.md']) {
+  await cp(new URL('./node_modules/babylonjs/' + file, import.meta.url), new URL('vendor/' + file, output));
+}
 for (const file of ['index.html', 'withdrawal-review.html']) {
   const page = new URL(file, output);
   const html = await readFile(page, 'utf8');
