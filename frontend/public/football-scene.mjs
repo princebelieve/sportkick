@@ -359,6 +359,7 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
 
     let shooterPose;
     let keeperTime = 0;
+    let keeperReach;
     let standingReaction = 0;
     let keeperLook = 0;
     let keeperFlip = false;
@@ -436,6 +437,7 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
       const dive = diveProgress(diveAt, clock, force, play.diveSpeed ?? play.previewDive?.speed);
       const glove = glovesAtPhase(selected, diveAt, clock, force, play.diveSpeed ?? play.previewDive?.speed);
       const movingGlove = toCanvasPoint(glove);
+      keeperReach = movingGlove;
       const strike = toCanvasPoint(ballAtPhase(normalizedPoint(start), normalizedPoint(target), impact, play.shotSpeed));
       const flightEnd = play.live && !play.aim ? CONTACT : clock;
       const flight = Math.max(0, Math.min(1, (flightEnd - CONTACT) / (arrival - CONTACT)));
@@ -562,8 +564,9 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
       renderer.draw({
         bounds: [x(tl.x), y(tl.y), x(br.x), y(br.y)],
         keeperPose: { x: x(keeperLeft + keeperSize * .5), y: y(keeperTop + keeperSize * .55),
-          side: keeperFlip ? 1 : -1, dive: keeperTime, look: keeperLook },
-        ballPose: { x: x(ballAt.x), y: y(ballAt.y), size: ballSize * CAMERA.sy / HEIGHT,
+          side: keeperFlip ? -1 : 1, dive: keeperTime, look: keeperLook,
+          reach: keeperReach && { x: x(keeperReach.x), y: y(keeperReach.y) } },
+        ballPose: { x: x(ballAt.x), y: y(ballAt.y), held: holdingBall, size: ballSize * CAMERA.sy / HEIGHT,
           near: Math.max(0, Math.min(1, (ballSize - 18) / 32)), spin },
         shooterPose: shooterPose && { ...shooterPose, x: x(shooterPose.x), y: y(shooterPose.y) },
       });

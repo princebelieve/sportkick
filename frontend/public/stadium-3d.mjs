@@ -73,6 +73,10 @@ export function stadiumKit(B, scene) {
   }
 
   function bowl({ width, depth, floor = 0, centerZ = 0 }) {
+    const audience = ['#8e9fc4', '#e8d1ab', '#e1b940', '#489cb7', '#393f55'].map((color, index) => ({
+      mesh: box('spectators ' + index, .33, .54, .29, 0, 0, 0, material('crowd color ' + index, color, .15)),
+      matrices: [],
+    }));
     for (const side of [-1, 1]) {
       for (const end of [false, true]) {
         const span = end ? depth + 17 : width + 28;
@@ -85,6 +89,16 @@ export function stadiumKit(B, scene) {
         for (let tier = 0; tier < 7; tier++) {
           place('seating tier', 0, 1.6 + tier * .9, 5 + tier * 1.5, span, .92, 1.6, seats);
           place('tier rail', 0, 2.1 + tier * .9, 4.25 + tier * 1.5, span, .12, .13, steel);
+          for (let seat = 0; seat < Math.floor(span / 1.15); seat++) {
+            const seed = (seat * 29 + tier * 17 + (side > 0 ? 11 : 0)) % 61;
+            if (seat % 15 < 2 || seed % 9 === 0) continue;
+            const across = seat * 1.15 - span / 2 + .7;
+            const out = (edge + 5 + tier * 1.5) * side;
+            const y = floor + 2.25 + tier * .9 + seed % 3 * .06;
+            const x = end ? out : across;
+            const z = centerZ + (end ? across : out);
+            audience[seed % audience.length].matrices.push(...B.Matrix.Translation(x, y, z).m);
+          }
         }
         place('roof canopy', 0, 10, 11, span + 3, .4, 13, steel);
         for (const offset of [-.36, 0, .36]) {
@@ -92,6 +106,9 @@ export function stadiumKit(B, scene) {
           place('floodlight bank', span * offset, 9.5, 5, 5, .48, .35, lamp);
         }
       }
+    }
+    for (const { mesh, matrices } of audience) {
+      mesh.thinInstanceSetBuffer('matrix', new Float32Array(matrices), 16, true);
     }
     const opening = material('tunnel entrance', '#111a25');
     box('players tunnel', 5.6, 2.6, 4.8, 0, floor + 1.3, centerZ + depth / 2 + 4.7, opening);
@@ -115,37 +132,56 @@ export function playerRig(B, scene, kit, shirt, goalkeeper = false) {
   const root = new B.TransformNode('player', scene);
   const cloth = material('jersey', shirt);
   const skin = material('skin', '#93674f');
+  const hair = material('hair', '#1a171b');
+  const trim = material('kit trim', '#122637');
   const shorts = material('shorts', '#142436');
   const boots = material('boots', '#121a22');
   const head = B.MeshBuilder.CreateSphere('head', { diameter: .28, segments: 12 }, scene);
   head.parent = root;
   head.position.y = 1.58;
   head.material = skin;
+  head.scaling.set(.83, 1.05, .91);
+  const crown = B.MeshBuilder.CreateSphere('hair', { diameter: .28, segments: 10 }, scene);
+  crown.parent = root;
+  crown.position.set(0, 1.65, -.018);
+  crown.scaling.set(.84, .52, .93);
+  crown.material = hair;
+
+  function segment(name, height, top, bottom, y, surface, parent) {
+    const mesh = B.MeshBuilder.CreateCylinder(name, { height, diameterTop: top, diameterBottom: bottom, tessellation: 10 }, scene);
+    mesh.parent = parent;
+    mesh.position.y = y;
+    mesh.material = surface;
+    return mesh;
+  }
   const shirtMesh = B.MeshBuilder.CreateCylinder('jersey', { height: .51, diameterTop: .48, diameterBottom: .36, tessellation: 12 }, scene);
   shirtMesh.parent = root;
   shirtMesh.position.y = 1.18;
   shirtMesh.scaling.z = .65;
   shirtMesh.material = cloth;
-  const legs = [], arms = [];
+  const collar = segment('collar', .055, .18, .24, 1.44, trim, root);
+  collar.scaling.z = .82;
+  const legs = [], arms = [], gloves = [];
   for (const side of [-1, 1]) {
     const hip = new B.TransformNode('hip', scene);
     hip.parent = root;
     hip.position.set(side * .12, .87, 0);
-    box('shorts', .17, .34, .22, 0, -.16, 0, shorts, hip);
+    segment('shorts', .34, .23, .16, -.16, shorts, hip);
     const knee = new B.TransformNode('knee', scene);
     knee.parent = hip;
     knee.position.y = -.34;
-    box('sock', .13, .39, .14, 0, -.19, 0, cloth, knee);
+    segment('sock', .39, .158, .112, -.19, cloth, knee);
+    segment('sock cuff', .05, .16, .16, -.025, trim, knee);
     box('boot', .15, .1, .24, 0, -.45, .04, boots, knee);
     legs.push({ hip, knee });
     const arm = new B.TransformNode('shoulder', scene);
     arm.parent = root;
     arm.position.set(side * .25, 1.37, 0);
     arm.rotation.z = side * .24;
-    box('sleeve', .15, .2, .18, 0, -.08, 0, cloth, arm);
-    box('forearm', .11, .22, .12, 0, -.25, 0, skin, arm);
-    if (goalkeeper) box('glove', .14, .13, .14, 0, -.38, 0, material('glove', '#e3e9db'), arm);
+    segment('sleeve', .2, .204, .154, -.08, cloth, arm);
+    segment('forearm', .22, .123, .089, -.25, skin, arm);
+    if (goalkeeper) gloves.push(box('glove', .14, .13, .14, 0, -.38, 0, material('glove', '#e3e9db'), arm));
     arms.push(arm);
   }
-  return { root, legs, arms };
+  return { root, legs, arms, gloves };
 }

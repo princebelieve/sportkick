@@ -1,4 +1,4 @@
-import { stadiumKit } from './stadium-3d.mjs';
+import { playerRig, stadiumKit } from './stadium-3d.mjs';
 import { enterLandscape, mountLandscapeGate } from './landscape.mjs';
 import { createFriendlyMatch, friendlyTeams } from './friendly-match.mjs';
 
@@ -17,7 +17,19 @@ function start() {
   const settings = new URLSearchParams(location.search);
   const human = settings.get('team') === '1' ? 1 : 0;
   const difficulty = ['easy', 'normal', 'hard'].includes(settings.get('difficulty')) ? settings.get('difficulty') : 'easy';
-  const newMatch = () => createFriendlyMatch({ human, difficulty, formation: settings.get('formation') ?? undefined });
+  let replay, history = [], sample = 0;
+  const newMatch = () => createFriendlyMatch({
+    human, difficulty, formation: settings.get('formation') ?? undefined,
+    onCue(cue) {
+      if (cue === 'goal' && history.length > 5 && !reducedMotion) {
+        replay = { elapsed: 0, frames: history.slice(), goal: match.state.goals.at(-1) };
+      }
+    },
+  });
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const introLength = reducedMotion ? 0 : 4.3;
+  let intro = introLength;
+  const fixture = friendlyTeams.map(team => team.name).join(' vs ');
   const canvas = byId('pitch');
   const engine = new B.Engine(canvas, true, { stencil: false });
   engine.setHardwareScalingLevel(1 / Math.min(1.35, window.devicePixelRatio || 1));
@@ -69,47 +81,51 @@ function start() {
     B.MeshBuilder.CreateLineSystem('goal net', { lines: cords }, scene).color = new B.Color3(.65, .74, .75);
   }
 
-  const skin = material('skin', '#976348');
-  const shorts = material('shorts', '#17212d');
-  const boots = material('boots', '#242a2b');
   const kits = friendlyTeams.map(team => material(team.name, team.shirt));
-  const keeperKit = material('keeper kit', '#fd784e');
   const ball = B.MeshBuilder.CreateSphere('football', { diameter: .75, segments: 12 }, scene);
   ball.material = goal;
   const marker = B.MeshBuilder.CreateTorus('controlled player', { diameter: 2.3, thickness: .11, tessellation: 32 }, scene);
   marker.material = kits[human];
 
   function makePlayer(player) {
-    const root = new B.TransformNode('player ' + player.number, scene);
-    const kit = player.keeper ? keeperKit : kits[player.side];
-    box('shirt', .68, .71, .37, 0, 1.53, 0, kit, root);
-    const head = B.MeshBuilder.CreateSphere('head', { diameter: .37, segments: 8 }, scene);
-    head.parent = root;
-    head.position.y = 2.12;
-    head.material = skin;
-    const legs = [];
-    const arms = [];
-    for (const side of [-1, 1]) {
-      const hip = new B.TransformNode('hip', scene);
-      hip.parent = root;
-      hip.position.set(side * .17, 1.18, 0);
-      box('shorts', .24, .48, .27, 0, -.23, 0, shorts, hip);
-      const knee = new B.TransformNode('knee', scene);
-      knee.parent = hip;
-      knee.position.y = -.48;
-      box('sock', .19, .53, .19, 0, -.25, 0, kit, knee);
-      box('boot', .20, .12, .35, 0, -.55, .07, boots, knee);
-      legs.push({ hip, knee });
-      const arm = new B.TransformNode('shoulder', scene);
-      arm.parent = root;
-      arm.position.set(side * .43, 1.76, 0);
-      box('sleeve', .25, .32, .27, 0, -.13, 0, kit, arm);
-      box('arm', .16, .36, .17, 0, -.43, .04, skin, arm);
-      arms.push(arm);
-    }
-    return { root, legs, arms };
+    const shirt = player.keeper ? '#fd784e' : friendlyTeams[player.side].shirt;
+    const rig = playerRig(B, scene, stadium, shirt, player.keeper);
+    rig.root.scaling.setAll(1.3);
+    return rig;
   }
   let match = newMatch();
+  const cinematic = byId('match-cinematic');
+  const lineups = byId('match-lineups');
+  function lineupCards() {
+    lineups.replaceChildren(...friendlyTeams.map((team, side) => {
+      const card = document.createElement('div');
+      card.className = 'intro-lineup';
+      const shape = match.state.lineups[side];
+      const heading = document.createElement('b');
+      heading.textContent = team.name + ' / ' + shape;
+      card.append(heading);
+      let shirt = 11;
+      for (const size of [1, ...shape.split('-').map(Number)].reverse()) {
+        const row = document.createElement('div');
+        row.className = 'intro-lineup-row';
+        for (let index = 0; index < size; index++) {
+          const player = document.createElement('span');
+          player.style.backgroundColor = team.shirt;
+          player.textContent = shirt--;
+          row.prepend(player);
+        }
+        card.append(row);
+      }
+      return card;
+    }));
+  }
+  lineupCards();
+  byId('match-skip').onclick = () => {
+    intro = 0;
+    replay = undefined;
+    history = [];
+    canvas.focus();
+  };
   const avatars = match.state.players.map(makePlayer);
   let input = { x: 0, y: 0 };
   const keys = new Set();
@@ -154,7 +170,7 @@ function start() {
     match.setSprinting(keys.has('Shift') || [...holds.values()].includes('sprint'));
   }
   function action(id, event) {
-    if (paused || orientationPaused || byId(id).hidden || byId(id).disabled) return;
+    if (paused || orientationPaused || intro > 0 || replay || byId(id).hidden || byId(id).disabled) return;
     if ((id === 'press' || id === 'sprint') && event) {
       holds.set(event.pointerId, id);
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -207,7 +223,11 @@ function start() {
   byId('break').oncancel = event => event.preventDefault();
   byId('continue').onclick = () => {
     if (dialogMode === 'half') match.resumeHalf();
-    if (dialogMode === 'full') match = newMatch();
+    if (dialogMode === 'full') {
+      match = newMatch();
+      history = [];
+      intro = introLength;
+    }
     byId('break').close();
     paused = false;
     canvas.focus();
@@ -218,20 +238,56 @@ function start() {
     resetInput();
     advance = 0;
     dialogMode = mode;
+    byId('break').dataset.mode = mode;
     byId('break-title').textContent = title;
     byId('break-score').textContent = friendlyTeams[0].name + ' ' + match.state.score.join(' - ') + ' ' + friendlyTeams[1].name;
     const details = byId('break-details');
     const { stats } = match.state;
     details.hidden = mode === 'pause';
-    details.textContent = 'Shots ' + stats[0].shots + ' - ' + stats[1].shots +
-      ' / Completed passes ' + stats[0].completed + ' - ' + stats[1].completed;
+    if (mode !== 'pause') {
+      const total = stats[0].possession + stats[1].possession;
+      const possession = total ? Math.round(stats[0].possession * 100 / total) : 50;
+      const table = document.createElement('table');
+      const rows = [
+        [possession + '%', 'Possession', (100 - possession) + '%'],
+        [stats[0].shots, 'Shots', stats[1].shots],
+        [stats[0].completed, 'Completed passes', stats[1].completed],
+        [stats[0].corners, 'Corners', stats[1].corners],
+      ];
+      for (const [home, label, away] of rows) {
+        const row = table.insertRow();
+        row.insertCell().textContent = home;
+        const heading = document.createElement('th');
+        heading.scope = 'row';
+        heading.textContent = label;
+        row.append(heading);
+        row.insertCell().textContent = away;
+      }
+      const goals = document.createElement('ul');
+      for (const goal of match.state.goals) {
+        const item = document.createElement('li');
+        item.textContent = goal.minute + ' min / ' + friendlyTeams[goal.side].name +
+          (goal.number ? ' / No. ' + goal.number : '') + (goal.ownGoal ? ' (own goal)' : '');
+        goals.append(item);
+      }
+      details.replaceChildren(table, goals);
+    }
     byId('continue').textContent = next;
     byId('break').showModal();
   }
 
   engine.runRenderLoop(() => {
     const dt = Math.min(.05, engine.getDeltaTime() / 1000);
-    if (!paused && !orientationPaused) {
+    if (!paused && !orientationPaused && (intro > 0 || replay)) {
+      intro = Math.max(0, intro - dt);
+      if (replay) {
+        replay.elapsed += dt;
+        if (replay.elapsed >= replay.frames.length * .075) {
+          replay = undefined;
+          history = [];
+        }
+      }
+    } else if (!paused && !orientationPaused) {
       let { x, y } = input;
       for (const key of keys) {
         const vector = movement.get(key);
@@ -242,6 +298,7 @@ function start() {
       while (advance >= 1 / 60) {
         advance -= 1 / 60;
         match.step(1 / 60, { x: x / magnitude, y: y / magnitude });
+        if (replay) { advance = 0; break; }
       }
     }
     const state = match.state;
@@ -251,7 +308,22 @@ function start() {
       const result = difference > 0 ? 'You won' : difference < 0 ? 'You lost' : 'Draw';
       openDialog('full', result, 'Play again');
     }
-    state.players.forEach((player, index) => {
+    if (!paused && !orientationPaused && intro === 0 && !replay && !state.restart && !state.pause) {
+      sample += dt;
+      if (sample >= .054) {
+        sample %= .054;
+        history.push({ players: state.players.map(({ x, y, dx, dy, motion, stride, kickPose }) =>
+          ({ x, y, dx, dy, motion, stride, kickPose })), ball: { ...state.ball } });
+        if (history.length > 65) history.shift();
+      }
+    }
+    const frame = replay ? replay.frames[Math.min(replay.frames.length - 1, Math.floor(replay.elapsed / .075))] : state;
+    cinematic.hidden = intro <= 0 && !replay;
+    lineups.hidden = intro <= 0 || intro > 2.55;
+    cinematic.dataset.phase = replay ? 'replay' : intro > 3.3 ? 'fixture' : lineups.hidden ? 'stadium' : 'lineups';
+    byId('match-cinematic-label').textContent = replay ? 'Goal replay' : lineups.hidden ? 'Friendly match' : 'Starting lineups';
+    byId('match-cinematic-title').textContent = replay ? friendlyTeams[replay.goal.side].name : fixture;
+    frame.players.forEach((player, index) => {
       const { root, legs, arms } = avatars[index];
       root.position.set((player.x - 480) * .1, 0, (player.y - 280) * .1);
       const heading = Math.atan2(player.dx, player.dy);
@@ -267,33 +339,44 @@ function start() {
       });
       if (player.kickPose > 0) legs[1].hip.rotation.x = -.78 * Math.sin(Math.PI * player.kickPose / .28);
     });
-    ball.position.set((state.ball.x - 480) * .1, .38 + 1.1 * Math.sin(Math.PI * (state.ball.throwTime ?? 0) / .48),
-      (state.ball.y - 280) * .1);
+    ball.position.set((frame.ball.x - 480) * .1, .38 + 1.1 * Math.sin(Math.PI * (frame.ball.throwTime ?? 0) / .48),
+      (frame.ball.y - 280) * .1);
+    marker.setEnabled(cinematic.hidden);
     marker.position.set((state.selected.x - 480) * .1, .04, (state.selected.y - 280) * .1);
     const target = new B.Vector3(ball.position.x + (state.ball.vx || 0) * .012, 0, ball.position.z * .74);
     B.Vector3.LerpToRef(focus, target, 1 - Math.exp(-dt * 4), focus);
     const portrait = canvas.clientHeight > canvas.clientWidth;
-    camera.position.set(focus.x, portrait ? 26 : 18, focus.z - (portrait ? 30 : 23));
+    if (intro > 0) {
+      const progress = 1 - intro / introLength;
+      camera.position.set(-32 + progress * 27, 12 + progress * 8, -38 + progress * 12);
+    } else if (replay) {
+      const end = replay.goal.side === 0 ? 1 : -1;
+      camera.position.set(focus.x + end * 14, 7.5, focus.z + 13);
+    } else if (state.restart && state.restart.label !== 'Kick-off') {
+      camera.position.set(focus.x, 11, focus.z - 17);
+    } else {
+      camera.position.set(focus.x, portrait ? 26 : 18, focus.z - (portrait ? 30 : 23));
+    }
     camera.setTarget(focus);
     const ours = state.ball.owner?.side === human;
-    const yours = state.restart?.taker.side === 0;
+    const yours = state.restart?.taker.side === human;
     const held = ours && state.ball.held;
     const kickoff = state.restart?.label === 'Kick-off';
     const canShootRestart = yours && ['Free kick', 'Penalty', 'Corner kick'].includes(state.restart.label);
     const visible = kickoff ? (yours ? ['pass'] : []) : state.restart
       ? (yours ? ['restart', ...(canShootRestart ? ['shoot'] : [])] : [])
       : [ours ? 'through' : 'press', held ? 'clear' : ours ? 'shoot' : 'slide', held ? 'throw' : 'pass', 'sprint'];
-    stick.hidden = kickoff;
+    stick.hidden = kickoff || !cinematic.hidden;
     byId('pass').classList.toggle('kickoff-action', kickoff);
     for (const id of actionIds) {
       const button = byId(id);
-      button.hidden = !visible.includes(id);
+      button.hidden = !cinematic.hidden || !visible.includes(id);
       button.disabled = Boolean((state.restart && id !== 'restart' && !(id === 'shoot' && canShootRestart) && !(kickoff && yours && id === 'pass'))
         || (id === 'pass' && !ours) || (id === 'through' && held));
     }
     byId('result').textContent = state.score.join(' - ');
     byId('clock').textContent = Math.floor(90 - state.time) + "'";
-    byId('call').textContent = state.message || '';
+    byId('call').textContent = cinematic.hidden ? state.message || '' : '';
     scene.render();
   });
   window.addEventListener('resize', () => engine.resize());

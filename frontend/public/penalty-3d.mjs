@@ -96,13 +96,30 @@ export async function createPenaltyView(surface, backdrop = false) {
     layout(bounds);
     const k = pointAt(keeperPose.x, keeperPose.y, goalZ - .3);
     keeper.root.position.set(k.x, ground + keeperPose.dive * Math.max(0, k.y - ground) * .24, goalZ - .3);
-    keeper.root.rotation.y = Math.PI;
-    keeper.root.rotation.z = keeperPose.side * keeperPose.dive * .94 - keeperPose.look * .13;
+    const roll = -keeperPose.side * keeperPose.dive * 1.18 - keeperPose.look * .13;
+    keeper.root.rotationQuaternion = B.Quaternion.RotationAxis(B.Axis.Z, roll)
+      .multiply(B.Quaternion.RotationAxis(B.Axis.Y, Math.PI));
     keeper.root.scaling.setAll(goalHeight * .37);
     keeper.arms.forEach((arm, i) => {
-      arm.rotation.x = -.27 - keeperPose.dive * .8;
-      arm.rotation.z = (i ? 1 : -1) * (.55 + keeperPose.dive * .64);
+      const side = i ? 1 : -1;
+      arm.rotation.x = -.32 * (1 - keeperPose.dive);
+      arm.rotation.z = side * (.55 + keeperPose.dive * 2.27);
+      arm.computeWorldMatrix(true);
     });
+    const gloveTip = () => {
+      const points = keeper.gloves.map(glove => {
+        glove.computeWorldMatrix(true);
+        return glove.getAbsolutePosition();
+      });
+      return B.Vector3.Center(points[0], points[1]);
+    };
+    if (keeperPose.dive > 0 && keeperPose.reach) {
+      const contact = pointAt(keeperPose.reach.x, keeperPose.reach.y, goalZ - .3);
+      const offset = contact.subtract(gloveTip());
+      const correction = Math.min(1, keeperPose.dive * 2.4);
+      keeper.root.position.x += offset.x * correction;
+      keeper.root.position.y += offset.y * correction;
+    }
     keeper.legs.forEach(({ hip, knee }, i) => {
       hip.rotation.z = (i ? 1 : -1) * .22;
       hip.rotation.x = -.20;
@@ -124,7 +141,7 @@ export async function createPenaltyView(surface, backdrop = false) {
     }
 
     const p = pointAt(ballPose.x, ballPose.y, goalZ - 15 * ballPose.near);
-    ball.position.copyFrom(p);
+    ball.position.copyFrom(ballPose.held ? gloveTip() : p);
     ball.scaling.setAll(ballPose.size * 10.8);
     ball.rotation.x = ballPose.spin * .3;
     ball.rotation.y = ballPose.spin * .18;

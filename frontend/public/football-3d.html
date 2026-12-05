@@ -31,6 +31,25 @@
   .landscape-gate{position:fixed;inset:0;z-index:4;display:grid;align-content:center;justify-items:center;gap:14px;background:#07121f;text-align:center}
   @media (pointer:fine){#stick{visibility:hidden}}
   @media (max-width:500px){#score{gap:6px;padding:5px 8px;font-size:.73rem}header>a,header>button{font-size:.75rem;padding:7px} #stick{width:72px;height:72px}}
+
+  #match-cinematic{position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:10px;
+    background:linear-gradient(90deg,#08162ded,#0b172947 50%,#08162de8);pointer-events:none;text-align:center}
+  #match-cinematic[data-phase="fixture"]{background:linear-gradient(0deg,#07152bf5,#0c1b2a28 50%,#09192dc8),url('/assets/friendly-fixture.jpg') center 30%/cover;align-content:end;padding-bottom:14vh}
+  #match-cinematic[data-phase="replay"]{align-content:start;justify-items:start;text-align:left;padding:68px 12px 0;background:linear-gradient(90deg,#08162db5,transparent 62%)}
+  #match-cinematic[data-phase="replay"] strong{font-size:clamp(1rem,2.8vw,2rem)}
+  #match-cinematic strong{font-size:clamp(1.3rem,5vw,3.7rem);letter-spacing:-.04em;text-shadow:0 3px 18px #000}
+  #match-cinematic p{margin:0;color:#defe8a;font-weight:800}
+  #match-skip{position:absolute;right:12px;bottom:12px;pointer-events:auto}
+  #match-lineups{display:flex;gap:10px}
+  .intro-lineup{display:grid;gap:3px;width:clamp(120px,27vw,230px);padding:7px;background:#0a2533df;border:1px solid #acceca66;border-radius:8px}
+  .intro-lineup-row{display:flex;justify-content:space-evenly;gap:4px}
+  .intro-lineup span{min-width:18px;border-radius:3px;font-size:.65rem;color:#101b22;padding:1px 3px}
+  dialog[data-mode="full"]{width:min(92vw,640px);background:linear-gradient(145deg,#102b3e,#081222);box-shadow:0 24px 80px #000a;border-top:3px solid #dbfc7e}
+  #break-details{max-height:32dvh;overflow:auto;margin:8px 0 12px}
+  #break-details table{border-collapse:collapse;width:100%;font-size:.84rem}
+  #break-details :is(th,td){padding:4px 8px;border-bottom:1px solid #a8d3e22e}
+  #break-details ul{list-style:none;padding:0;margin:7px 0 0;font-size:.82rem}
+  dialog[data-mode="full"] #break-title{font-size:clamp(2.7rem,10vw,6rem);text-transform:uppercase;letter-spacing:-.065em;margin:.05em 0;color:#dbfc7e}
 </style>
 <canvas id="pitch" tabindex="0" aria-label="Football pitch"></canvas>
 <header><a href="/">Back</a><div id="score"><span>Comets</span><strong id="result">0 - 0</strong><span>Falcons</span><time id="clock">0'</time></div><button id="pause" type="button">Pause</button></header>
@@ -77,7 +96,9 @@
     <button type="button" id="sprint" data-caption="Sprint" aria-label="Sprint" hidden><svg aria-hidden="true"><use href="#icon-sprint"/></svg></button>
   </div>
 </div>
-<dialog id="break"><h2 id="break-title"></h2><p id="break-score"></p><p id="break-details" hidden></p><button id="continue" type="button"></button></dialog>
+<section id="match-cinematic" hidden><p id="match-cinematic-label"></p><strong id="match-cinematic-title"></strong>
+<div id="match-lineups" hidden></div><button id="match-skip" type="button">Skip</button></section>
+<dialog id="break"><h2 id="break-title"></h2><p id="break-score"></p><div id="break-details" hidden></div><button id="continue" type="button"></button></dialog>
 <p id="status" role="status">Loading stadium...</p>
 <script src="/vendor/babylon.js"></script>
 <script type="module" src="/football-3d.mjs"></script>

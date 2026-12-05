@@ -337,6 +337,25 @@
     body:has(#stadium-backdrop:not([hidden])) :is(#title,#startup){background:none}
     .landscape-gate{position:fixed;inset:0;z-index:1000;display:grid;align-content:center;justify-items:center;gap:14px;background:#07121f;color:#fff;text-align:center;padding:20px}
     .landscape-gate[hidden]{display:none}
+
+    #friendly-setup{width:min(1160px,100%);max-width:none;margin:0 auto;min-height:calc(100dvh - 30px);padding:clamp(12px,3vw,38px);position:relative;background:#071421;border:1px solid #b5c6ed32;isolation:isolate}
+    #friendly-setup::before{content:'';position:absolute;z-index:-1;inset:0;background:linear-gradient(90deg,#081421e8 0%,#081421a0 56%,#08142126),linear-gradient(0deg,#081421 5%,transparent 75%),var(--team-art,url('/assets/friendly-fixture.jpg')) center 29%/cover}
+    #friendly-setup h2{font-size:clamp(2rem,5vw,4.4rem);letter-spacing:-.055em;line-height:.98;margin:.3em 0}
+    #friendly-team{display:grid;grid-template-columns:minmax(220px,1fr) minmax(220px,.92fr);gap:clamp(10px,3vw,30px);margin:0;align-items:start}
+    .team-picker{display:grid;gap:8px;margin:0;border:0;padding:0}
+    .team-picker legend{margin-bottom:8px;color:#c7d6e8;font-weight:750}
+    .team-option{display:flex;gap:12px;align-items:center;justify-content:flex-start;text-align:left;background:#101c33e8;color:#f0f5ff;border:1px solid #a5b6d358;min-height:46px}
+    .team-option[aria-pressed="true"]{border-color:#d7ff83;box-shadow:inset 3px 0 #d7ff83;background:#1d3039}
+    .team-option span{width:15px;height:21px;border-radius:3px;background:var(--kit);flex:none}
+    .friendly-tactics{padding:12px;background:#0a172be3;border:1px solid #879bbd54;border-radius:10px}
+    #friendly-formation-preview{position:relative;height:clamp(104px,31vh,235px);margin-top:10px;overflow:hidden;
+      border:1px solid #b5e2ce7a;border-radius:6px;background:repeating-linear-gradient(0deg,#123e3c,#123e3c 16%,#174945 16%,#174945 32%)}
+    #friendly-formation-preview::before{content:'';position:absolute;inset:7% 9%;border:1px solid #c5eee47a}
+    #friendly-formation-preview::after{content:'';position:absolute;inset:46% 40%;border:1px solid #c5eee47a;border-radius:50%}
+    #friendly-formation-preview span{position:absolute;z-index:1;transform:translate(-50%,-50%);display:grid;place-items:center;min-width:19px;min-height:19px;border:1px solid #071522;border-radius:4px;color:#122015;font-size:.63rem;font-weight:950}
+    #friendly-kickoff{margin-top:6px;width:100%}
+    @media(max-width:620px) and (orientation:portrait){#friendly-team{grid-template-columns:1fr}}
+    @media(max-height:480px) and (orientation:landscape){#friendly-setup{min-height:0;padding:10px 16px}#friendly-setup h2{font-size:2rem}.friendly-tactics{padding:7px}}
 </style>
 </head>
 <body data-scene="startup">
@@ -401,10 +420,16 @@
     <h2>Choose your team</h2>
 
     <form id="friendly-team">
-      <label>Team <select id="friendly-team-choice"></select></label>
-      <label>Formation <select id="friendly-formation"></select></label>
-      <label>Difficulty <select id="friendly-difficulty"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
-      <button id="friendly-kickoff">Kick off</button>
+      <div>
+        <select id="friendly-team-choice" hidden aria-label="Team"></select>
+        <fieldset class="team-picker" id="friendly-team-picker"><legend>Your club</legend></fieldset>
+        <label>Difficulty <select id="friendly-difficulty"><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option></select></label>
+      </div>
+      <div class="friendly-tactics">
+        <label>Formation <select id="friendly-formation"></select></label>
+        <div id="friendly-formation-preview" role="img" aria-label="Starting lineup"></div>
+        <button id="friendly-kickoff">Kick off</button>
+      </div>
       <p id="friendly-loading" role="status" hidden></p>
     </form>
   </section>
@@ -1317,10 +1342,44 @@
     show('');
     showScene('friendly-setup');
     loadFriendlyArt().catch(() => {});
-    el('friendly-team-choice').focus();
+    el('friendly-team-picker').querySelector('button[aria-pressed=true]')?.focus();
   };
-  friendlyTeams.forEach(({name}, side) => el('friendly-team-choice').add(new Option(name, side)));
+  const teamButtons = friendlyTeams.map((team, side) => {
+    el('friendly-team-choice').add(new Option(team.name, side));
+    const button = document.createElement('button');
+    button.className = 'team-option';
+    button.type = 'button';
+    button.style.setProperty('--kit', team.shirt);
+    const color = document.createElement('span');
+    color.setAttribute('aria-hidden', 'true');
+    button.append(color, team.name);
+    button.onclick = () => {
+      el('friendly-team-choice').value = side;
+      previewLineup();
+    };
+    el('friendly-team-picker').append(button);
+    return button;
+  });
   Object.keys(friendlyFormations).forEach(shape => el('friendly-formation').add(new Option(shape)));
+  el('friendly-formation').onchange = previewLineup;
+  function previewLineup() {
+    const side = Number(el('friendly-team-choice').value);
+    const shape = el('friendly-formation').value;
+    const team = friendlyTeams[side];
+    teamButtons.forEach((button, index) => button.setAttribute('aria-pressed', String(index === side)));
+    const pitch = el('friendly-formation-preview');
+    pitch.setAttribute('aria-label', team.name + ' starting eleven in ' + shape);
+    const markers = [[.055, .5], ...friendlyFormations[shape]].map(([x, y], index) => {
+      const shirt = document.createElement('span');
+      shirt.style.left = (9 + y * 82) + '%';
+      shirt.style.top = (90 - x * 164) + '%';
+      shirt.style.backgroundColor = team.shirt;
+      shirt.textContent = index + 1;
+      return shirt;
+    });
+    pitch.replaceChildren(...markers);
+  }
+  previewLineup();
   for (let number = 2; number <= 11; number++) {
     el('open-match-substitute').add(new Option('Replace No. ' + number, number));
   }
