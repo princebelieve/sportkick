@@ -163,7 +163,7 @@ function start() {
   const avatars = match.state.players.map(makePlayer);
   loadAthletes(B, scene).then(attach => avatars.forEach((rig, i) => {
     const player = match.state.players[i];
-    attach(rig, player.keeper ? '#7652da' : friendlyTeams[player.side].shirt);
+    attach(rig, player.keeper ? '#7652da' : friendlyTeams[player.side].shirt, i % 11 + player.side * 2);
   })).catch(error => console.warn('Player model unavailable', error));
   let input = { x: 0, y: 0 };
   const keys = new Set();
@@ -430,8 +430,9 @@ function start() {
     cinematic.dataset.phase = celebration ? 'goal' : replay ? 'replay' : intro > 7.8 ? 'fixture' : lineups.hidden ? 'stadium' : 'lineups';
     byId('match-cinematic-label').textContent = celebration ? 'Goal' : replay ? 'Goal replay' : walking ? 'Teams entering the pitch' : greeting ? 'Pre-match greeting' : lineups.hidden ? 'Friendly match' : 'Starting lineups';
     byId('match-cinematic-title').textContent = replay ? friendlyTeams[replay.goal.side].name : fixture;
+    let heldBallInGloves;
     frame.players.forEach((player, index) => {
-      const { root, legs, arms, animate, sample, kickTo, reach, plantFeet } = avatars[index];
+      const { root, legs, arms, animate, sample, kickTo, reach, plantFeet, footContact } = avatars[index];
       const reveal = intro > 2.55 && intro < 7.8;
       const lane = player.side ? 1 : -1;
       const captain = index % 11 === 10;
@@ -463,15 +464,28 @@ function start() {
           reach(new B.Vector3(x, 2.2 - progress * .82, z), .22);
         } else if (sample?.('kick', .53 + progress * .32)) {
           root.rotation.y = heading;
+          const foot = footContact();
+          if (foot) {
+            const contact = Math.max(0, 1 - Math.abs(progress - .32) / .32);
+            root.position.x += Math.max(-.38, Math.min(.38, x - foot.x)) * contact;
+            root.position.z += Math.max(-.38, Math.min(.38, z - foot.z)) * contact;
+          }
         } else if (kickTo) {
           root.rotation.y = heading;
           const drive = Math.min(1, progress / .36) * Math.min(1, (1 - progress) * 3);
           kickTo(new B.Vector3(x + player.dx * progress * .30, .27 + drive * .11, z + player.dy * progress * .30), .5 + drive * .5);
         }
       } else if (!replay && !reveal && state.ball.held && state.ball.owner === state.players[index] && reach) {
-        reach(new B.Vector3(root.position.x + player.dx * .48, 1.24, root.position.z + player.dy * .48), .09);
+        const grip = reach(new B.Vector3(root.position.x + player.dx * .48, 1.24, root.position.z + player.dy * .48), .09);
+        if (grip) heldBallInGloves = grip;
         plantFeet?.(0, .25);
-      } else animate?.(greeting && captain ? 'wave' : walking ? 'walk' : effort > .31 ? 'run' : 'idle', walking ? 1.08 : Math.max(.75, effort * 1.2));
+      } else {
+        const speed = player.motion || 0;
+        const motion = walking || speed > 12 && speed < 55 ? 'walk'
+          : speed > 160 ? 'sprint' : speed >= 55 ? 'run' : player.keeper ? 'guard' : 'idle';
+        const cadence = motion === 'sprint' ? speed / 192 : motion === 'run' ? speed / 125 : speed / 48;
+        animate?.(motion, walking ? 1.08 : Math.max(.62, Math.min(1.4, cadence)));
+      }
       legs.forEach(({ hip, knee }, side) => {
         const step = Math.sin(phase + side * Math.PI);
         hip.rotation.x = step * effort * .62;
@@ -484,6 +498,7 @@ function start() {
     shadow.thinInstanceRefreshBoundingInfo();
     ball.position.set((frame.ball.x - 480) * .1, frame.ball.held ? 1.2 : .38 + 1.1 * Math.sin(Math.PI * (frame.ball.throwTime ?? 0) / .48),
       (frame.ball.y - 280) * .1);
+    if (heldBallInGloves) ball.position.copyFrom(heldBallInGloves);
     marker.setEnabled(cinematic.hidden);
     marker.position.set((state.selected.x - 480) * .1, .04, (state.selected.y - 280) * .1);
     const label = state.restart?.label;

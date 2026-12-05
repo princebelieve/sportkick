@@ -23,26 +23,37 @@ export function loadAthletes(B, scene) {
     const fabric = new B.Texture('/assets/football-kit-weave.jpg', scene);
     fabric.uScale = 4;
     fabric.vScale = 4;
-    return function attach(rig, color) {
+    const complexions = ['#f1c1a1', '#be8b71', '#daaa88', '#c8977b', '#ffd9b8'];
+    const builds = [[.91, .91], [.96, .94], [.86, .89], [.89, .95], [.94, .88]];
+    return function attach(rig, color, profile = 0) {
       if (scene.isDisposed) return;
       const placeholders = rig.root.getChildMeshes();
       const entries = model.instantiateModelsToScene(name => name, false, { doNotInstantiate: true });
       const mount = new B.TransformNode('athlete mount', scene);
       mount.parent = rig.root;
-      mount.scaling.setAll(.91);
+      const [width, height] = builds[profile % builds.length];
+      mount.scaling.set(width, height, width);
       for (const node of entries.rootNodes) node.parent = mount;
       for (const node of entries.rootNodes) {
         for (const mesh of node.getChildMeshes()) {
           const material = mesh.material;
-          if (!material || !['Jersey', 'Socks'].includes(material.name)) continue;
-          const key = material.name + color;
+          if (!material || !['Jersey', 'Socks', 'Skin', 'Boots'].includes(material.name)) continue;
+          const variation = profile % complexions.length;
+          const tint = {
+            Skin: complexions[variation],
+            Boots: ['#28313e', '#ddd2ba', '#20212a', '#4b3130', '#253946'][variation],
+            Jersey: color,
+            Socks: color,
+          }[material.name];
+          const key = material.name + tint;
           if (!kits.has(key)) {
-            const jersey = material.clone(key);
-            jersey.albedoColor = B.Color3.FromHexString(color);
-            jersey.albedoTexture = fabric;
-            jersey.roughness = .9;
-            jersey.metallic = 0;
-            kits.set(key, jersey);
+            const finish = material.clone(key);
+            finish.albedoColor = B.Color3.FromHexString(tint);
+            if (material.name === 'Jersey' || material.name === 'Socks') finish.albedoTexture = fabric;
+            finish.roughness = material.name === 'Boots' ? .63 : .93;
+            finish.metallic = 0;
+            finish.specularIntensity = material.name === 'Skin' ? .32 : .44;
+            kits.set(key, finish);
           }
           mesh.material = kits.get(key);
         }
@@ -106,8 +117,7 @@ export function loadAthletes(B, scene) {
         turn(lower, tip, a.add(direction.scale(length)), influence);
       }
       rig.reach = (target, spread = .12) => {
-        active?.stop();
-        active = undefined;
+        stopMotion();
         for (const [name, rotation] of rest) joints.get(name).rotationQuaternion.copyFrom(rotation);
         for (const side of ['l', 'r']) {
           const arm = joint('upperarm_' + side);
@@ -131,20 +141,32 @@ export function loadAthletes(B, scene) {
         }
       };
       rig.kickTo = (target, amount) => {
-        active?.stop();
-        active = undefined;
+        stopMotion();
         for (const [name, rotation] of rest) joints.get(name).rotationQuaternion.copyFrom(rotation);
         limb(['thigh_r', 'calf_r', 'foot_r'], target, new B.Vector3(0, .03, 1), amount);
         const foot = joint('foot_r');
         return foot ? world(foot) : null;
       };
       let active;
+      let outgoing;
+      let fade = 1;
       let sampled = false;
+      function stopMotion() {
+        active?.stop();
+        outgoing?.stop();
+        active = outgoing = undefined;
+        fade = 1;
+      }
+      rig.footContact = () => {
+        const foot = joint('foot_r');
+        return foot ? world(foot) : null;
+      };
       rig.sample = (motion, progress) => {
         const next = clips.get(motion);
         if (!next) return false;
         if (next !== active || !sampled) {
-          active?.stop();
+          stopMotion();
+          next.weight = 1;
           next.start(false);
           next.pause();
           active = next;
@@ -157,11 +179,24 @@ export function loadAthletes(B, scene) {
         const next = clips.get(motion) ?? clips.get('idle');
         if (!next) return;
         if (next !== active || sampled) {
-          active?.stop();
+          outgoing?.stop();
+          outgoing = sampled ? undefined : active;
+          if (sampled) active?.stop();
           sampled = false;
+          fade = outgoing ? 0 : 1;
+          next.weight = fade;
           next.start(true, speed);
           active = next;
-        } else next.speedRatio = speed;
+        } else next.speedRatio += (speed - next.speedRatio) * .22;
+        if (outgoing) {
+          fade = Math.min(1, fade + Math.min(50, scene.getEngine().getDeltaTime()) / 160);
+          next.weight = fade;
+          outgoing.weight = 1 - fade;
+          if (fade === 1) {
+            outgoing.stop();
+            outgoing = undefined;
+          }
+        }
       };
       rig.animate('idle');
       scene.getEngine().getRenderingCanvas().dataset.playerModel = 'skinned';

@@ -26,7 +26,7 @@ export async function createPenaltyView(surface, backdrop = false) {
   const shooter = playerRig(B, scene, kit, '#159158');
   loadAthletes(B, scene).then(attach => {
     attach(keeper, backdrop ? '#e9b82e' : '#7652da');
-    attach(shooter, '#159158');
+    attach(shooter, '#159158', 3);
   }).catch(error => console.warn('Player model unavailable', error));
   const lightShadow = new B.StandardMaterial('soft athlete shadow', scene);
   lightShadow.disableLighting = true;
@@ -179,6 +179,12 @@ export async function createPenaltyView(surface, backdrop = false) {
         const alignment = Math.min(1, Math.max(0, (shooterPose.progress - .68) / .32));
         shooter.root.position.x += (strike.x - .42 - shooter.root.position.x) * alignment;
         shooter.root.position.z += (strike.z - .54 - shooter.root.position.z) * alignment;
+        const foot = shooter.footContact();
+        if (foot) {
+          const contact = Math.max(0, 1 - Math.abs(capture - captureContact) / .10);
+          shooter.root.position.x += Math.max(-.5, Math.min(.5, strike.x - foot.x)) * contact;
+          shooter.root.position.z += Math.max(-.5, Math.min(.5, strike.z - foot.z)) * contact;
+        }
       } else if (shooterPose.kick > 0 && shooter.kickTo) {
         const contact = Math.sin(Math.PI * shooterPose.kick);
         const plantX = strike.x - .42;
