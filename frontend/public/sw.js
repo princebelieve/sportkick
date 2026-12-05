@@ -1,5 +1,5 @@
-const cacheName = 'spotkick-shell-v46';
-const shell = ['/', '/game-audio.mjs', '/friendly-match.mjs', '/practice.mjs', '/assets/audio/entrance.mp3', '/assets/audio/crowd.mp3', '/assets/audio/kick.mp3', '/assets/audio/goal.mp3', '/assets/audio/save.mp3', '/assets/audio/miss.mp3', '/assets/audio/whistle.mp3', '/football-scene.mjs', '/football-motion.mjs', '/kick-geometry.mjs',
+const cacheName = 'spotkick-shell-v47';
+const shell = ['/', '/football-3d.html', '/football-3d.mjs', '/game-audio.mjs', '/friendly-match.mjs', '/practice.mjs', '/assets/audio/entrance.mp3', '/assets/audio/crowd.mp3', '/assets/audio/kick.mp3', '/assets/audio/goal.mp3', '/assets/audio/save.mp3', '/assets/audio/miss.mp3', '/assets/audio/whistle.mp3', '/football-scene.mjs', '/football-motion.mjs', '/stadium-3d.mjs', '/penalty-3d.mjs', '/landscape.mjs', '/vendor/babylon.js', '/kick-geometry.mjs',
   '/assets/WhatsApp%20Image%202026-12-03%20at%2012.43.12%20AM.jpeg', '/assets/wide-stadium.png', '/assets/shooter-motion.webp', '/assets/keeper-motion.webp', '/assets/football.webp'];
 
 self.addEventListener('install', event => {
@@ -16,7 +16,7 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
-  if (event.request.method !== 'GET' || url.origin !== self.location.origin || !shell.includes(url.pathname)) return;
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin || (!shell.includes(url.pathname) && url.pathname !== '/play')) return;
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
     if (event.request.mode === 'navigate' || event.request.destination === 'script') {
@@ -27,6 +27,10 @@ self.addEventListener('fetch', event => {
         // The installed shell can still start without a connection.
       }
     }
-    return await cache.match(url.pathname) ?? fetch(event.request);
+    const cached = await cache.match(url.pathname === '/play' ? '/football-3d.html' : url.pathname);
+    if (url.pathname === '/play' && cached?.redirected) {
+      return new Response(cached.body, { headers: cached.headers, status: cached.status });
+    }
+    return cached ?? fetch(event.request);
   })());
 });

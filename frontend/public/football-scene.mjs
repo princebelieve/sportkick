@@ -1,3 +1,4 @@
+import { createPenaltyView } from './penalty-3d.mjs';
 import { drawFootballRun } from './football-motion.mjs';
 import { goalBounds, shotBounds, placementBounds, goalZone, inside, zoneCenter, kickTimeline, ballAtPhase, glovesAtPhase, diveProgress, readyGloves, isGroundShot, kickArrival, isStandingReach } from './kick-geometry.mjs';
 
@@ -315,18 +316,48 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
   canvas.addEventListener('pointerup', pointerUp);
   canvas.addEventListener('pointercancel', pointerCancel);
 
+  const surface = document.createElement('canvas');
+  surface.className = 'penalty-webgl';
+  surface.setAttribute('aria-hidden', 'true');
+  surface.hidden = true;
+  canvas.before(surface);
+  let renderer;
+  let attempted = false;
+  let destroyed = false;
+  let webglLost = false;
+  surface.addEventListener('webglcontextlost', () => {
+    webglLost = true;
+    surface.hidden = true;
+  });
+  surface.addEventListener('webglcontextrestored', () => {
+    webglLost = false;
+    surface.hidden = false;
+  });
+
+  function startRenderer() {
+    attempted = true;
+    surface.hidden = false;
+    createPenaltyView(surface).then(view => {
+      if (destroyed) view.dispose();
+      else renderer = view;
+    }).catch(() => { surface.hidden = true; });
+  }
+
   function paint(now) {
-    if (pausedAt !== null) {
+    if (!canvas.offsetWidth || !canvas.offsetHeight || pausedAt !== null) {
       raf = requestAnimationFrame(paint);
       return;
     }
+    if (!attempted) startRenderer();
+    const use3D = renderer && !webglLost;
     const view = portrait.matches ? PORTRAIT : LANDSCAPE;
     const CAMERA = cameraFor(view);
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
-    ctx.drawImage(stadium, -WIDTH * view.left / view.width, -HEIGHT * view.top / view.height, WIDTH / view.width, HEIGHT / view.height);
+    if (!use3D) ctx.drawImage(stadium, -WIDTH * view.left / view.width, -HEIGHT * view.top / view.height, WIDTH / view.width, HEIGHT / view.height);
     ctx.save();
     ctx.transform(CAMERA.sx, 0, 0, CAMERA.sy, WIDTH * CAMERA.x, HEIGHT * CAMERA.y);
 
+    let shooterPose;
     let keeperTime = 0;
     let standingReaction = 0;
     let keeperLook = 0;
@@ -366,6 +397,8 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
       const fromLeft = Math.max(-size, contactLeft - size * .85);
       const x = fromLeft + (contactLeft - fromLeft) * run;
       const y = lowerEdge + (contactTop - lowerEdge) * run;
+      if (elapsed >= 0 && t < .97) shooterPose = { x: x + size * .57, y: y + size * .94, progress: run, contact: t >= CONTACT * .87 };
+      if (!use3D) {
       ctx.save();
       ctx.globalAlpha = elapsed < 0 ? 0 : Math.min(1, (1 - t) / .15);
       const runBlend = Math.max(0, Math.min(1, (CONTACT * .72 - t) / (CONTACT * .15)));
@@ -383,6 +416,7 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
         drawMotion(playerImage, t, x + Math.max(0, t - CONTACT) * 35, y, size);
       }
       ctx.restore();
+      }
 
       const diveZone = play.keeperZone ?? 4;
       const selected = play.diveAim ?? play.previewDive?.aim ?? zoneCenter(diveZone);
@@ -465,7 +499,7 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
 
     // The goalkeeper stays in goal during selection; the shooter is absent until
     // a shot is committed, then enters from below the visible field.
-    if (keeperTime === 0) {
+    if (!use3D && keeperTime === 0) {
       // Extend the ready pose above the gloves while preserving the hands and feet.
       const gloveRow = Math.round(FRAME_SIZE * gloveAnchors[0][1]);
       const upper = keeperSize * gloveRow / FRAME_SIZE;
@@ -478,7 +512,7 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
       ctx.restore();
       ctx.drawImage(keeperImage, 0, gloveRow, FRAME_SIZE, FRAME_SIZE - gloveRow,
         keeperLeft, keeperTop + upper, keeperSize, keeperSize - upper);
-    } else {
+    } else if (!use3D) {
       drawMotion(keeperImage, keeperTime, keeperLeft, keeperTop, keeperSize, keeperFlip);
     }
 
@@ -520,7 +554,20 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
       ctx.beginPath(); ctx.ellipse(ballPosition.x, ballPosition.y, 35 * pulse, 20 * pulse, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
     }
     const spin = play && !holdingBall ? Math.max(0, (now - play.started - play.duration * CONTACT) / 55) : 0;
-    drawBall(Math.floor(spin), ballAt, ballSize);
+    if (use3D) {
+      const x = value => CAMERA.x + value * CAMERA.sx / WIDTH;
+      const y = value => CAMERA.y + value * CAMERA.sy / HEIGHT;
+      const tl = toCanvasPoint({ x: goalBounds.left, y: goalBounds.top });
+      const br = toCanvasPoint({ x: goalBounds.right, y: goalBounds.bottom });
+      renderer.draw({
+        bounds: [x(tl.x), y(tl.y), x(br.x), y(br.y)],
+        keeperPose: { x: x(keeperLeft + keeperSize * .5), y: y(keeperTop + keeperSize * .55),
+          side: keeperFlip ? 1 : -1, dive: keeperTime, look: keeperLook },
+        ballPose: { x: x(ballAt.x), y: y(ballAt.y), size: ballSize * CAMERA.sy / HEIGHT,
+          near: Math.max(0, Math.min(1, (ballSize - 18) / 32)), spin },
+        shooterPose: shooterPose && { ...shooterPose, x: x(shooterPose.x), y: y(shooterPose.y) },
+      });
+    } else drawBall(Math.floor(spin), ballAt, ballSize);
 
     ctx.restore();
     raf = requestAnimationFrame(paint);
@@ -600,6 +647,9 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
       return true;
     },
     destroy() {
+      destroyed = true;
+      renderer?.dispose();
+      surface.remove();
       cancelAnimationFrame(raf);
       canvas.removeEventListener('pointerdown', pointerDown);
       canvas.removeEventListener('pointermove', pointerMove);

@@ -28,6 +28,7 @@
   .actions #pass,.actions #throw,.actions #restart{border-color:#c4e373b0}
   dialog{color:#fff;background:#112634;border:1px solid #a3d7e467;border-radius:16px;padding:24px;text-align:center;width:min(90vw,420px)} dialog::backdrop{background:#07151bb0}
   dialog button{background:#dbfc7e;color:#102219} #status{position:absolute;inset:40% 8% auto;text-align:center}
+  .landscape-gate{position:fixed;inset:0;z-index:4;display:grid;align-content:center;justify-items:center;gap:14px;background:#07121f;text-align:center}
   @media (pointer:fine){#stick{visibility:hidden}}
   @media (max-width:500px){#score{gap:6px;padding:5px 8px;font-size:.73rem}header>a,header>button{font-size:.75rem;padding:7px} #stick{width:72px;height:72px}}
 </style>
@@ -76,8 +77,8 @@
     <button type="button" id="sprint" data-caption="Sprint" aria-label="Sprint" hidden><svg aria-hidden="true"><use href="#icon-sprint"/></svg></button>
   </div>
 </div>
-<dialog id="break"><h2 id="break-title"></h2><p id="break-score"></p><button id="continue" type="button"></button></dialog>
+<dialog id="break"><h2 id="break-title"></h2><p id="break-score"></p><p id="break-details" hidden></p><button id="continue" type="button"></button></dialog>
 <p id="status" role="status">Loading stadium...</p>
-<script src="./vendor/babylon.js"></script>
-<script type="module" src="./football-3d.mjs"></script>
+<script src="/vendor/babylon.js"></script>
+<script type="module" src="/football-3d.mjs"></script>
 </html>

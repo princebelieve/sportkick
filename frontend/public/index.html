@@ -316,7 +316,28 @@
     #match-pause::backdrop{background:#040a12c7}
     .pause-actions{display:grid;gap:10px;margin-top:16px}
     .update-game{justify-self:start}
-  </style>
+
+    body:is([data-scene="practice"],[data-scene="friend"]) main{width:100%;margin:0}
+    body[data-scene="practice"] #practice,body[data-scene="friend"] #arena{position:relative;width:100%;height:100dvh;padding:0;margin:0;border:0;border-radius:0;overflow:hidden}
+    #practice .field-shell,#arena .field-shell{width:100%;height:100%;margin:0;border-radius:0}
+    #practice-scene,#friend-scene{display:block;width:100%;height:100dvh!important;aspect-ratio:auto!important}
+    #practice .scene-topbar,#arena .scene-topbar{position:absolute;z-index:3;top:max(8px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right))}
+    #practice> .scoreboard,#arena> .scoreboard{position:absolute;z-index:3;top:46px;left:50%;transform:translateX(-50%);width:max-content;max-width:90vw;background:#0a1b2ce8}
+    #solo-speed,#friend-speed{position:absolute;z-index:3;left:max(10px,env(safe-area-inset-left));bottom:max(9px,env(safe-area-inset-bottom));width:min(32vw,220px);margin:0;padding:4px 8px;background:#0a1b2ce0;border-radius:6px}
+    #practice-aim-hint,#match-aim-hint,#practice-call,#match-call,#practice-score{position:absolute;z-index:3;pointer-events:none;max-width:62%;right:10px;text-shadow:0 2px 5px #000;text-align:right}
+    #practice-aim-hint,#match-aim-hint{bottom:18px}
+    #practice-call,#match-call{bottom:2px}
+    #practice-score{bottom:40px}
+    .field-shell > canvas.penalty-webgl {position:absolute;inset:0;width:100%;height:100%;max-height:none;pointer-events:none}
+    #practice-scene,#friend-scene{position:relative;z-index:1}
+    .field-shell:has(canvas.penalty-webgl:not([hidden])) :is(#practice-scene,#friend-scene){background:transparent}
+    .field-shell :is(.shot-result,.turn-overlay,.field-topline){z-index:2}
+    #stadium-backdrop{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1;opacity:.42}
+    body:has(#stadium-backdrop:not([hidden])){background:#081420}
+    body:has(#stadium-backdrop:not([hidden])) :is(#title,#startup){background:none}
+    .landscape-gate{position:fixed;inset:0;z-index:1000;display:grid;align-content:center;justify-items:center;gap:14px;background:#07121f;color:#fff;text-align:center;padding:20px}
+    .landscape-gate[hidden]{display:none}
+</style>
 </head>
 <body data-scene="startup">
 <main>
@@ -510,6 +531,8 @@
 </main>
 <script type="module">
   import { startPractice, playPracticeKick, computerDive, computerShot, keepingDrillShots } from '/practice.mjs';
+  import { createPenaltyView } from '/penalty-3d.mjs';
+  import { enterLandscape, mountLandscapeGate } from '/landscape.mjs';
   import { mountFootballScene } from '/football-scene.mjs';
   import { createGameAudio } from '/game-audio.mjs';
   import { friendlyFormations, friendlyTeams, loadFriendlyArt, mountFriendlyMatch } from '/friendly-match.mjs';
@@ -595,6 +618,35 @@
     showScene('hub');
     el('play-heading').focus();
   };
+  const backdrop = document.createElement('canvas');
+  backdrop.id = 'stadium-backdrop';
+  backdrop.hidden = true;
+  backdrop.setAttribute('aria-hidden', 'true');
+  document.body.prepend(backdrop);
+  let backdropView, backdropLoading;
+  function updateBackdrop(scene) {
+    const wanted = ['startup', 'title', 'hub', 'friendly-setup', 'result', 'account', 'challenge-setup', 'challenge-lobby', 'wallet'].includes(scene);
+    backdrop.hidden = !wanted || !backdropView;
+    if (wanted && !backdropLoading && !backdropView) {
+      backdropLoading = createPenaltyView(backdrop, true).then(view => {
+        backdropView = view;
+        updateBackdrop(document.body.dataset.scene);
+      }).catch(() => {}).finally(() => { backdropLoading = undefined; });
+    }
+    if (!backdrop.hidden) backdropView.draw({
+      bounds: [.17, .27, .83, .62],
+      keeperPose: { x: .5, y: .5, dive: 0, look: 0 }, ballPose: { x: 0, y: 0, near: 0, size: .01, spin: 0 },
+    });
+  }
+  window.addEventListener('resize', () => { if (backdropView) updateBackdrop(document.body.dataset.scene); });
+  const updateLandscape = mountLandscapeGate(
+    () => ['practice', 'open-match', 'friend'].includes(document.body.dataset.scene),
+    blocked => {
+      const scene = document.body.dataset.scene;
+      if (scene === 'practice') practiceScene?.setPaused?.(blocked || gamePaused);
+      if (scene === 'open-match') friendlyMatch?.setPaused(blocked || gamePaused);
+    }
+  );
   function showScene(scene) {
     if (gamePaused && !['practice', 'open-match'].includes(scene)) {
       gamePaused = false;
@@ -619,6 +671,8 @@
     el('site-header').hidden = scene !== 'hub';
     el('logout').hidden = scene !== 'hub' || !token;
     document.body.dataset.scene = scene;
+    updateLandscape();
+    updateBackdrop(scene);
     audio.setScene(scene);
   }
   function setGamePaused(value) {
@@ -1243,10 +1297,7 @@
     perform(openOnline);
   }
   el('start-game').onclick = () => {
-    const handheld = window.matchMedia('(hover: none) and (pointer: coarse) and (max-width: 950px)').matches;
-    if (handheld && !document.fullscreenElement && !window.matchMedia('(display-mode: standalone)').matches) {
-      document.documentElement.requestFullscreen?.().catch(() => {});
-    }
+    void enterLandscape();
     showScene('hub');
     el('play-heading').focus();
   };
@@ -1340,9 +1391,18 @@
     }
     return report;
   }
-  el('friendly-team').onsubmit = event => { event.preventDefault(); startFriendly(); };
+  el('friendly-team').onsubmit = event => {
+    event.preventDefault();
+    const query = new URLSearchParams({
+      team: el('friendly-team-choice').value,
+      formation: el('friendly-formation').value,
+      difficulty: el('friendly-difficulty').value,
+    });
+    location.assign('/play?' + query);
+  };
   el('open-match-skip').onclick = () => friendlyMatch?.skipCinematic();
   async function startFriendly() {
+    void enterLandscape();
     const kickoff = el('friendly-kickoff');
     const message = el('friendly-loading');
     if (kickoff.disabled) return;

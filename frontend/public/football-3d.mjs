@@ -1,3 +1,5 @@
+import { stadiumKit } from './stadium-3d.mjs';
+import { enterLandscape, mountLandscapeGate } from './landscape.mjs';
 import { createFriendlyMatch, friendlyTeams } from './friendly-match.mjs';
 
 const byId = id => document.getElementById(id);
@@ -12,6 +14,10 @@ try {
 }
 
 function start() {
+  const settings = new URLSearchParams(location.search);
+  const human = settings.get('team') === '1' ? 1 : 0;
+  const difficulty = ['easy', 'normal', 'hard'].includes(settings.get('difficulty')) ? settings.get('difficulty') : 'easy';
+  const newMatch = () => createFriendlyMatch({ human, difficulty, formation: settings.get('formation') ?? undefined });
   const canvas = byId('pitch');
   const engine = new B.Engine(canvas, true, { stencil: false });
   engine.setHardwareScalingLevel(1 / Math.min(1.35, window.devicePixelRatio || 1));
@@ -41,12 +47,10 @@ function start() {
     return mesh;
   }
 
-  const grass = [material('grass', '#32794a'), material('cut grass', '#3d8851')];
+  const stadium = stadiumKit(B, scene);
+  const grass = stadium.mownGrass;
   const paint = material('pitch markings', '#e2efdb');
-  const concrete = material('concrete', '#333e52');
-  const board = material('pitch boards', '#194457');
-  const steel = material('roof steel', '#253046');
-  const seating = material('seating', '#465c75');
+  stadium.bowl({ width: 88, depth: 48 });
   const goal = material('goal frame', '#f3f5ed');
   for (let i = 0; i < 10; i++) box('grass stripe', 8.8, .15, 48, -39.6 + 8.8 * i, -.09, 0, grass[i % 2]);
   for (const z of [-24, 24]) box('touch line', 88, .016, .11, 0, .011, z, paint);
@@ -54,16 +58,6 @@ function start() {
   const circle = B.MeshBuilder.CreateTorus('center circle', { diameter: 13.2, thickness: .09, tessellation: 50 }, scene);
   circle.material = paint;
   for (const side of [-1, 1]) {
-    box('touchline boards', 100, 1.05, .3, 0, .525, 25.5 * side, board);
-    for (let row = 0; row < 7; row++) {
-      box('stand tier', 106, .55, 2, 0, 1 + row * .75, (29 + row * 1.95) * side, row % 2 ? seating : concrete);
-    }
-    box('roof', 108, .4, 12, 0, 8.7, 37 * side, steel);
-    for (const x of [-36, 0, 36]) {
-      box('roof support', .4, 8.8, .4, x, 4.4, 42 * side, steel);
-      box('floodlight panel', 5, .6, .35, x, 8.3, 31 * side, goal);
-    }
-    box('end stand', 6, 3.3, 55, 51 * side, 1.65, 0, concrete);
     box('box line', .11, .016, 25.4, 31.5 * side, .011, 0, paint);
     for (const z of [-12.7, 12.7]) box('box side', 12.5, .016, .11, 37.75 * side, .011, z, paint);
     for (const z of [-6.5, 6.5]) box('goalpost', .16, 2.5, .16, 44 * side, 1.25, z, goal);
@@ -83,7 +77,7 @@ function start() {
   const ball = B.MeshBuilder.CreateSphere('football', { diameter: .75, segments: 12 }, scene);
   ball.material = goal;
   const marker = B.MeshBuilder.CreateTorus('controlled player', { diameter: 2.3, thickness: .11, tessellation: 32 }, scene);
-  marker.material = kits[0];
+  marker.material = kits[human];
 
   function makePlayer(player) {
     const root = new B.TransformNode('player ' + player.number, scene);
@@ -115,13 +109,18 @@ function start() {
     }
     return { root, legs, arms };
   }
-  let match = createFriendlyMatch({ difficulty: 'easy' });
+  let match = newMatch();
   const avatars = match.state.players.map(makePlayer);
   let input = { x: 0, y: 0 };
   const keys = new Set();
   const holds = new Map();
   let stickPointer = null;
   let paused = false;
+  let orientationPaused = false;
+  mountLandscapeGate(() => true, blocked => {
+    orientationPaused = blocked;
+    if (blocked) queueMicrotask(resetInput);
+  });
   let dialogMode = '';
   let advance = 0;
   const focus = new B.Vector3(0, 0, 0);
@@ -155,7 +154,7 @@ function start() {
     match.setSprinting(keys.has('Shift') || [...holds.values()].includes('sprint'));
   }
   function action(id, event) {
-    if (paused || byId(id).hidden || byId(id).disabled) return;
+    if (paused || orientationPaused || byId(id).hidden || byId(id).disabled) return;
     if ((id === 'press' || id === 'sprint') && event) {
       holds.set(event.pointerId, id);
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -192,7 +191,7 @@ function start() {
       keys.add(event.key);
       changeHolds();
     } else if (!event.repeat && ['j', 'k', 'l'].includes(event.key)) {
-      const ours = match.state.ball.owner?.side === 0;
+      const ours = match.state.ball.owner?.side === human;
       if (event.key === 'j') action(match.state.restart?.label === 'Kick-off' ? 'pass' : match.state.restart ? 'restart' : 'pass');
       if (event.key === 'k') action(ours ? 'shoot' : 'slide');
       if (event.key === 'l' && ours) action('through');
@@ -202,11 +201,13 @@ function start() {
   });
   window.addEventListener('keyup', event => { keys.delete(event.key); changeHolds(); });
   window.addEventListener('blur', resetInput);
+  canvas.addEventListener('pointerdown', () => { void enterLandscape(); }, { once: true });
+  byId('pass').addEventListener('pointerdown', () => { void enterLandscape(); }, { once: true });
   byId('pause').onclick = () => openDialog('pause', 'Paused', 'Resume');
   byId('break').oncancel = event => event.preventDefault();
   byId('continue').onclick = () => {
     if (dialogMode === 'half') match.resumeHalf();
-    if (dialogMode === 'full') match = createFriendlyMatch({ difficulty: 'easy' });
+    if (dialogMode === 'full') match = newMatch();
     byId('break').close();
     paused = false;
     canvas.focus();
@@ -218,14 +219,19 @@ function start() {
     advance = 0;
     dialogMode = mode;
     byId('break-title').textContent = title;
-    byId('break-score').textContent = match.state.score.join(' - ');
+    byId('break-score').textContent = friendlyTeams[0].name + ' ' + match.state.score.join(' - ') + ' ' + friendlyTeams[1].name;
+    const details = byId('break-details');
+    const { stats } = match.state;
+    details.hidden = mode === 'pause';
+    details.textContent = 'Shots ' + stats[0].shots + ' - ' + stats[1].shots +
+      ' / Completed passes ' + stats[0].completed + ' - ' + stats[1].completed;
     byId('continue').textContent = next;
     byId('break').showModal();
   }
 
   engine.runRenderLoop(() => {
     const dt = Math.min(.05, engine.getDeltaTime() / 1000);
-    if (!paused) {
+    if (!paused && !orientationPaused) {
       let { x, y } = input;
       for (const key of keys) {
         const vector = movement.get(key);
@@ -240,7 +246,11 @@ function start() {
     }
     const state = match.state;
     if (!paused && state.halftime) openDialog('half', 'Half time', 'Start second half');
-    if (!paused && state.finished) openDialog('full', 'Full time', 'Play again');
+    if (!paused && state.finished) {
+      const difference = state.score[human] - state.score[1 - human];
+      const result = difference > 0 ? 'You won' : difference < 0 ? 'You lost' : 'Draw';
+      openDialog('full', result, 'Play again');
+    }
     state.players.forEach((player, index) => {
       const { root, legs, arms } = avatars[index];
       root.position.set((player.x - 480) * .1, 0, (player.y - 280) * .1);
@@ -265,7 +275,7 @@ function start() {
     const portrait = canvas.clientHeight > canvas.clientWidth;
     camera.position.set(focus.x, portrait ? 26 : 18, focus.z - (portrait ? 30 : 23));
     camera.setTarget(focus);
-    const ours = state.ball.owner?.side === 0;
+    const ours = state.ball.owner?.side === human;
     const yours = state.restart?.taker.side === 0;
     const held = ours && state.ball.held;
     const kickoff = state.restart?.label === 'Kick-off';
