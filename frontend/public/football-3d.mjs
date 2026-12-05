@@ -315,7 +315,14 @@ function start() {
   window.addEventListener('blur', resetInput);
   canvas.addEventListener('pointerdown', () => { void enterLandscape(); }, { once: true });
   byId('pass').addEventListener('pointerdown', () => { void enterLandscape(); }, { once: true });
-  byId('pause').onclick = () => openDialog('pause', 'Paused', 'Resume');
+  const pauseButton = byId('pause');
+  const pauseMatch = () => openDialog('pause', 'Paused', 'Resume');
+  pauseButton.onpointerdown = event => {
+    if (event.pointerType !== 'touch' || event.button !== 0) return;
+    event.preventDefault();
+    pauseMatch();
+  };
+  pauseButton.onclick = () => { if (!paused) pauseMatch(); };
   byId('break').oncancel = event => event.preventDefault();
   byId('continue').onclick = () => {
     if (dialogMode === 'half') match.resumeHalf();
