@@ -339,7 +339,7 @@
     .landscape-gate[hidden]{display:none}
 
     #friendly-setup{width:min(1160px,100%);max-width:none;margin:0 auto;min-height:calc(100dvh - 30px);padding:clamp(12px,3vw,38px);position:relative;background:#071421;border:1px solid #b5c6ed32;isolation:isolate}
-    #friendly-setup::before{content:'';position:absolute;z-index:-1;inset:0;background:linear-gradient(90deg,#081421e8 0%,#081421a0 56%,#08142126),linear-gradient(0deg,#081421 5%,transparent 75%),var(--team-art,url('/assets/friendly-fixture.jpg')) center 29%/cover}
+    #friendly-setup::before{content:'';position:absolute;z-index:-1;inset:0;background:linear-gradient(90deg,#081421e8 0%,#081421a0 56%,#08142126),linear-gradient(0deg,#081421 5%,transparent 75%),var(--team-art,none) center 29%/cover}
     #friendly-setup h2{font-size:clamp(2rem,5vw,4.4rem);letter-spacing:-.055em;line-height:.98;margin:.3em 0}
     #friendly-team{display:grid;grid-template-columns:minmax(220px,1fr) minmax(220px,.92fr);gap:clamp(10px,3vw,30px);margin:0;align-items:start}
     .team-picker{display:grid;gap:8px;margin:0;border:0;padding:0}
@@ -648,7 +648,24 @@
   backdrop.hidden = true;
   backdrop.setAttribute('aria-hidden', 'true');
   document.body.prepend(backdrop);
-  let backdropView, backdropLoading;
+  let backdropView, backdropLoading, backdropFrame, backdropLast = 0;
+  function showBackdrop(scene) {
+    backdropView.draw({
+      bounds: [.17, .27, .83, .62], fixture: scene === 'friendly-setup',
+      keeperPose: { x: .5, y: .5, dive: 0, look: 0 }, ballPose: { x: 0, y: 0, near: 0, size: .01, spin: 0 },
+    });
+  }
+  function animateSetup(now) {
+    if (document.body.dataset.scene !== 'friendly-setup' || backdrop.hidden) {
+      backdropFrame = undefined;
+      return;
+    }
+    if (now - backdropLast > 30) {
+      backdropLast = now;
+      showBackdrop('friendly-setup');
+    }
+    backdropFrame = requestAnimationFrame(animateSetup);
+  }
   function updateBackdrop(scene) {
     const wanted = ['startup', 'title', 'hub', 'friendly-setup', 'result', 'account', 'challenge-setup', 'challenge-lobby', 'wallet'].includes(scene);
     backdrop.hidden = !wanted || !backdropView;
@@ -658,10 +675,12 @@
         updateBackdrop(document.body.dataset.scene);
       }).catch(() => {}).finally(() => { backdropLoading = undefined; });
     }
-    if (!backdrop.hidden) backdropView.draw({
-      bounds: [.17, .27, .83, .62],
-      keeperPose: { x: .5, y: .5, dive: 0, look: 0 }, ballPose: { x: 0, y: 0, near: 0, size: .01, spin: 0 },
-    });
+    if (!backdrop.hidden) {
+      showBackdrop(scene);
+      if (scene === 'friendly-setup' && backdropFrame === undefined && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        backdropFrame = requestAnimationFrame(animateSetup);
+      }
+    }
   }
   window.addEventListener('resize', () => { if (backdropView) updateBackdrop(document.body.dataset.scene); });
   const updateLandscape = mountLandscapeGate(

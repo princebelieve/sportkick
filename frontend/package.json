@@ -6,6 +6,7 @@
     "build": "node build.mjs"
   },
   "dependencies": {
-    "babylonjs": "9.38.1"
+    "babylonjs": "9.38.1",
+    "babylonjs-loaders": "9.38.1"
   }
 }

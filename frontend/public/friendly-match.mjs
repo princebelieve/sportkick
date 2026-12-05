@@ -1,8 +1,8 @@
 import { drawFootballRun, runningFeet } from './football-motion.mjs';
 
 export const friendlyTeams = [
-  { name: 'Lagos Comets', shirt: '#d7ff42', trim: '#202b0e' },
-  { name: 'Benin Falcons', shirt: '#4bcfff', trim: '#103855' },
+  { name: 'Nigeria', code: 'NGA', shirt: '#159158', trim: '#e6f4e4' },
+  { name: 'Ghana', code: 'GHA', shirt: '#e9b82e', trim: '#27191a' },
 ];
 
 const WIDTH = 960;
@@ -60,11 +60,10 @@ function move(player, target, speed, dt) {
   player.y = clamp(player.y + player.dy * travel, bounds.top + 10, bounds.bottom - 10);
 }
 
-export function createFriendlyMatch({ human = 0, difficulty = 'normal', formation = '4-4-2', onCue = () => {} } = {}) {
+export function createFriendlyMatch({ human = 0, difficulty = 'normal', formation = '4-4-2', contactDelay = 0, onCue = () => {} } = {}) {
   let ends = 1;
   const direction = side => (side === 0 ? 1 : -1) * ends;
   const goalX = side => direction(side) > 0 ? bounds.right : bounds.left;
-  const inOwnHalf = (side, x) => (x - middle.x) * direction(side) < 0;
   const inPenaltyArea = (side, { x, y }) =>
     Math.abs(x - goalX(1 - side)) <= 125 && y >= 153 && y <= 407;
   const lineups = friendlyTeams.map((_, side) => side === human && friendlyFormations[formation]
@@ -110,11 +109,13 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', formatio
     ball.held = held;
     ball.throwTime = 0;
     ball.needsTouch = false;
+    ball.restartTaker = null;
     state.keeperSeconds = null;
     ball.owner = player;
     ball.lastTouch = player.side;
     ball.vx = ball.vy = 0;
     ball.shot = false;
+    ball.releaseIn = 0;
     ball.looseFor = 0;
     cpuThink = .34;
     if (player.side === human) state.selected = player;
@@ -141,12 +142,13 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', formatio
     player.dy = dy;
     if (Math.abs(dx) > .08) player.facing = Math.sign(dx);
     player.kickPose = .28;
+    player.kickHand = ball.held || state.restart?.label === 'Throw-in';
     reception = undefined;
     passer = undefined;
     offsidePlayers.clear();
     lastPlayer = player;
     if (shot) state.stats[player.side].shots++;
-    if (!['Kick-in', 'Corner kick', 'Goal clearance'].includes(state.restart?.label)) {
+    if (!['Throw-in', 'Corner kick', 'Goal kick'].includes(state.restart?.label)) {
       const dir = direction(player.side);
       const opponents = teams[1 - player.side].map(other => other.x * dir).sort((a, b) => b - a);
       const offsideLine = Math.max(middle.x * dir, ball.x * dir, opponents[1]);
@@ -154,15 +156,19 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', formatio
     }
     const restart = state.restart;
     const origin = restart ? ball : { x: player.x + dx * 16, y: player.y + dy * 16 };
+    player.contactX = origin.x;
+    player.contactY = origin.y;
     Object.assign(ball, {
-      x: origin.x, y: origin.y,
+      x: origin.x, y: origin.y, releaseIn: contactDelay,
       vx: dx * power, vy: dy * power, owner: null, lastTouch: player.side, looseFor: .12, shot,
-      throwTime: ball.held && !shot && power < 500 ? .48 : 0, held: false, needsTouch: ['Kick-in', 'Indirect free kick', 'Goal clearance'].includes(restart?.label),
+      throwTime: restart?.label === 'Throw-in' || (ball.held && !shot && power < 500) ? .48 : 0,
+      held: false, needsTouch: ['Throw-in', 'Indirect free kick'].includes(restart?.label),
+      restartTaker: restart?.taker ?? null,
     });
     state.restart = null;
     state.keeperSeconds = null;
     state.message = '';
-    onCue('kick');
+    if (!contactDelay) onCue('kick');
   }
 
   function pass(player, through = false) {
@@ -257,7 +263,7 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', formatio
   function restart(side, x, y, label) {
     passer = undefined;
     if (label === 'Corner kick') state.stats[side].corners++;
-    const taker = label === 'Goal clearance' ? teams[side][0] : nearest(side, { x, y });
+    const taker = label === 'Goal kick' ? teams[side][0] : nearest(side, { x, y });
     const point = { x, y };
     Object.assign(taker, {
       x: clamp(x - direction(side) * 10, bounds.left + 10, bounds.right - 10),
@@ -274,17 +280,16 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', formatio
         y: point.y + (opponent.y < point.y ? -28 : 28),
       }, 180, 1);
     }
-    giveBall(taker, label === 'Goal clearance');
+    giveBall(taker);
     beginRestart(taker, point, label);
   }
 
   function goalClearance(side) {
-    restart(side, goalX(1 - side) + direction(side) * 52, middle.y, 'Goal clearance');
+    restart(side, goalX(1 - side) + direction(side) * 36, middle.y, 'Goal kick');
   }
 
   function keeperViolation(side, y) {
-    const line = goalX(1 - side) + direction(side) * 125;
-    restart(1 - side, line, clamp(y, 153, 407), 'Indirect free kick');
+    restart(1 - side, goalX(1 - side), y < middle.y ? bounds.top : bounds.bottom, 'Corner kick');
   }
 
   function stepRestart(dt) {
@@ -298,6 +303,11 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', formatio
   }
 
   function updateBall(dt) {
+    if (ball.releaseIn > 0) {
+      ball.releaseIn = Math.max(0, ball.releaseIn - dt);
+      if (ball.releaseIn > 0) return;
+      onCue('kick');
+    }
     if (ball.owner) {
       const carrier = ball.owner;
       const rolling = !ball.held && !carrier.keeper && carrier.motion > 18;
@@ -339,7 +349,7 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', formatio
       }
       if (ball.y < bounds.top - BALL_RADIUS || ball.y > bounds.bottom + BALL_RADIUS) {
         restart(1 - ball.lastTouch, clamp(ball.x, bounds.left, bounds.right),
-          clamp(ball.y, bounds.top, bounds.bottom), 'Kick-in');
+          clamp(ball.y, bounds.top, bounds.bottom), 'Throw-in');
         return;
       }
       if (ball.looseFor <= 0) {
@@ -350,6 +360,10 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', formatio
         })).filter(({ gap, handling }) => gap < (handling ? 24 : ball.shot ? 12 : 17))
           .sort((a, b) => a.gap - b.gap)[0];
         if (receiver) {
+          if (receiver.player === ball.restartTaker) {
+            restart(1 - receiver.player.side, ball.x, ball.y, 'Indirect free kick');
+            return;
+          }
           if (offsidePlayers.has(receiver.player)) {
             state.stats[receiver.player.side].offsides++;
             restart(1 - receiver.player.side, receiver.player.x, receiver.player.y, 'Indirect free kick');
@@ -376,10 +390,10 @@ export function createFriendlyMatch({ human = 0, difficulty = 'normal', formatio
       stepRestart(dt);
       return;
     }
-    if (ball.owner?.keeper && inOwnHalf(ball.owner.side, ball.owner.x)) {
+    if (ball.owner?.keeper && ball.held && inPenaltyArea(ball.owner.side, ball.owner)) {
       keeperHold += dt;
-      state.keeperSeconds = Math.max(0, Math.ceil(4 - keeperHold));
-      if (keeperHold >= 4) {
+      state.keeperSeconds = Math.max(0, Math.ceil(8 - keeperHold));
+      if (keeperHold > 8) {
         keeperViolation(ball.owner.side, ball.y);
         return;
       }

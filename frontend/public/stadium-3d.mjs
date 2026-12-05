@@ -31,40 +31,26 @@ export function stadiumKit(B, scene) {
   const concrete = material('concourse', '#333c50');
   const board = material('LED perimeter', '#0d5260', .28);
   const lamp = material('floodlight', '#def8ff', .9);
-  const seats = material('seating and spectators', '#c5ccdb', .12);
-  const mownGrass = [material('grass', '#8db983'), material('mown grass', '#a5ca91')];
+  const seats = material('seating', '#435267', .05);
+  const supporters = Array.from({ length: 4 }, (_, index) => material('crowd tier ' + index, '#e7edfb', .16));
+  const mownGrass = [material('grass', '#a2bd8e', .09), material('mown grass', '#b7cb98', .09)];
   if (typeof document !== 'undefined') {
-    const texture = new B.DynamicTexture('spectator rows', { width: 512, height: 64 }, scene, true);
-    const ctx = texture.getContext();
-    ctx.fillStyle = '#17283b';
-    ctx.fillRect(0, 0, 512, 64);
-    const colors = ['#6a8199', '#a5b4c2', '#345589', '#e9d17e', '#325d68', '#a67868'];
-    for (let row = 0; row < 4; row++) {
-      for (let col = 0; col < 82; col++) {
-        const seed = (col * 19 + row * 31) % 47;
-        if (seed % 8 === 0 || col % 19 < 2) continue;
-        const x = col * 6.2 + seed % 2, y = row * 16;
-        ctx.fillStyle = colors[seed % colors.length];
-        ctx.fillRect(x, y + 6, 4, 7);
-        ctx.fillStyle = '#a58777';
-        ctx.fillRect(x + 1, y + 3, 2, 3);
-      }
-    }
-    texture.update();
-    seats.diffuseTexture = texture;
+    const crowd = new B.Texture('/assets/stadium-supporters.jpg', scene);
+    supporters.forEach((surface, index) => {
+      const band = index === 0 ? crowd : crowd.clone();
+      band.vScale = .25;
+      band.vOffset = index * .25;
+      surface.diffuseTexture = band;
+    });
     const photo = new Image();
     photo.onload = () => {
-      // Reuse the uncovered sections of the existing SpotKick stadium artwork.
       const w = photo.naturalWidth, h = photo.naturalHeight;
-      ctx.drawImage(photo, w * .015, h * .417, w * .226, h * .068, 0, 0, 256, 64);
-      ctx.drawImage(photo, w * .76, h * .417, w * .226, h * .068, 256, 0, 256, 64);
-      texture.update();
       const blades = new B.DynamicTexture('grass blades', { width: 256, height: 256 }, scene, true);
       blades.getContext().drawImage(photo, w * .05, h * .77, w * .15, h * .17, 0, 0, 256, 256);
       blades.wrapU = B.Texture.WRAP_ADDRESSMODE;
       blades.wrapV = B.Texture.WRAP_ADDRESSMODE;
-      blades.uScale = 4;
-      blades.vScale = 4;
+      blades.uScale = 3;
+      blades.vScale = 14;
       blades.update();
       for (const surface of mownGrass) surface.diffuseTexture = blades;
       if (!scene.isDisposed && scene.getEngine().getRenderingCanvas()?.clientWidth) scene.render();
@@ -73,10 +59,6 @@ export function stadiumKit(B, scene) {
   }
 
   function bowl({ width, depth, floor = 0, centerZ = 0 }) {
-    const audience = ['#8e9fc4', '#e8d1ab', '#e1b940', '#489cb7', '#393f55'].map((color, index) => ({
-      mesh: box('spectators ' + index, .33, .54, .29, 0, 0, 0, material('crowd color ' + index, color, .15)),
-      matrices: [],
-    }));
     for (const side of [-1, 1]) {
       for (const end of [false, true]) {
         const span = end ? depth + 17 : width + 28;
@@ -86,19 +68,17 @@ export function stadiumKit(B, scene) {
           : box(name, length, height, thickness, across, floor + y, centerZ + side * (edge + out), surface);
         place('perimeter LED boards', 0, .65, 1.9, span - 14, 1.2, .28, board);
         place('lower concourse', 0, .75, 5, span, 1.5, 5, concrete);
+        const bays = Math.max(4, Math.round(span / 10));
+        const pitch = span / bays;
         for (let tier = 0; tier < 7; tier++) {
-          place('seating tier', 0, 1.6 + tier * .9, 5 + tier * 1.5, span, .92, 1.6, seats);
-          place('tier rail', 0, 2.1 + tier * .9, 4.25 + tier * 1.5, span, .12, .13, steel);
-          for (let seat = 0; seat < Math.floor(span / 1.15); seat++) {
-            const seed = (seat * 29 + tier * 17 + (side > 0 ? 11 : 0)) % 61;
-            if (seat % 15 < 2 || seed % 9 === 0) continue;
-            const across = seat * 1.15 - span / 2 + .7;
-            const out = (edge + 5 + tier * 1.5) * side;
-            const y = floor + 2.25 + tier * .9 + seed % 3 * .06;
-            const x = end ? out : across;
-            const z = centerZ + (end ? across : out);
-            audience[seed % audience.length].matrices.push(...B.Matrix.Translation(x, y, z).m);
+          const offset = 5 + tier * 1.5;
+          const level = 1.6 + tier * .9;
+          place('concrete terrace', 0, level, offset, span, .38, 1.64, concrete);
+          for (let bay = 0; bay < bays; bay++) {
+            const across = (bay + .5) * pitch - span / 2;
+            place('occupied seating bay', across, level + .67, offset - .44, pitch - .78, 1.04, .14, supporters[(tier + bay + (side > 0 ? 1 : 0)) % supporters.length]);
           }
+          place('tier rail', 0, level + .24, offset - .74, span, .08, .13, steel);
         }
         place('roof canopy', 0, 10, 11, span + 3, .4, 13, steel);
         for (const offset of [-.36, 0, .36]) {
@@ -106,9 +86,6 @@ export function stadiumKit(B, scene) {
           place('floodlight bank', span * offset, 9.5, 5, 5, .48, .35, lamp);
         }
       }
-    }
-    for (const { mesh, matrices } of audience) {
-      mesh.thinInstanceSetBuffer('matrix', new Float32Array(matrices), 16, true);
     }
     const opening = material('tunnel entrance', '#111a25');
     box('players tunnel', 5.6, 2.6, 4.8, 0, floor + 1.3, centerZ + depth / 2 + 4.7, opening);

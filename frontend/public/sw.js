@@ -1,6 +1,6 @@
-const cacheName = 'spotkick-shell-v48';
+const cacheName = 'spotkick-shell-v55';
 const shell = ['/', '/football-3d.html', '/football-3d.mjs', '/game-audio.mjs', '/friendly-match.mjs', '/practice.mjs', '/assets/audio/entrance.mp3', '/assets/audio/crowd.mp3', '/assets/audio/kick.mp3', '/assets/audio/goal.mp3', '/assets/audio/save.mp3', '/assets/audio/miss.mp3', '/assets/audio/whistle.mp3', '/football-scene.mjs', '/football-motion.mjs', '/stadium-3d.mjs', '/penalty-3d.mjs', '/landscape.mjs', '/vendor/babylon.js', '/kick-geometry.mjs',
-  '/assets/WhatsApp%20Image%202026-12-03%20at%2012.43.12%20AM.jpeg', '/assets/wide-stadium.png', '/assets/friendly-fixture.jpg', '/assets/shooter-motion.webp', '/assets/keeper-motion.webp', '/assets/football.webp'];
+  '/assets/WhatsApp%20Image%202026-12-03%20at%2012.43.12%20AM.jpeg', '/assets/wide-stadium.png', '/assets/spotkick-match-athlete.glb', '/assets/stadium-supporters.jpg', '/assets/football-kit-weave.jpg', '/athlete-model.mjs', '/vendor/babylon-loaders.js', '/assets/shooter-motion.webp', '/assets/keeper-motion.webp', '/assets/football.webp'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(shell)).then(() => self.skipWaiting()));

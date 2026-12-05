@@ -13,6 +13,7 @@ await mkdir(new URL('vendor/', output), { recursive: true });
 for (const file of ['babylon.js', 'license.md', 'NOTICE.md']) {
   await cp(new URL('./node_modules/babylonjs/' + file, import.meta.url), new URL('vendor/' + file, output));
 }
+await cp(new URL('./node_modules/babylonjs-loaders/babylonjs.loaders.min.js', import.meta.url), new URL('vendor/babylon-loaders.js', output));
 for (const file of ['index.html', 'withdrawal-review.html']) {
   const page = new URL(file, output);
   const html = await readFile(page, 'utf8');

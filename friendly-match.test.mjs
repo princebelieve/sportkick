@@ -24,11 +24,11 @@ test('a goal counts after the whole ball crosses and the conceding side kicks of
   assert.equal(match.state.restart.taker.side, 1);
 });
 
-test('the last touch decides a kick-in, goal clearance or corner', () => {
+test('the last touch decides a throw-in, goal kick or corner', () => {
   const sideline = openPlay();
   placeBall(sideline, { x: 450, y: 524, vy: 200, lastTouch: 0 });
   sideline.step(.02);
-  assert.equal(sideline.state.restart.label, 'Kick-in');
+  assert.equal(sideline.state.restart.label, 'Throw-in');
   assert.equal(sideline.state.restart.taker.side, 1);
   const stoppedAt = sideline.state.time;
   sideline.step(.15);
@@ -38,20 +38,20 @@ test('the last touch decides a kick-in, goal clearance or corner', () => {
     const endline = openPlay();
     placeBall(endline, { x: 924, y: 180, vx: 200, lastTouch });
     endline.step(.02);
-    assert.equal(endline.state.restart.label, lastTouch ? 'Corner kick' : 'Goal clearance');
+    assert.equal(endline.state.restart.label, lastTouch ? 'Corner kick' : 'Goal kick');
     assert.equal(endline.state.restart.taker.keeper, lastTouch === 0);
   }
 });
 
-test('the keeper handles an opponent shot inside the box and must release in four seconds', () => {
+test('the keeper handles an opponent shot inside the box and concedes a corner if the ball is held longer than eight seconds', () => {
   const match = openPlay();
   const keeper = match.state.players.find(player => player.side === 0 && player.keeper);
   placeBall(match, { x: keeper.x + 18, y: keeper.y, lastTouch: 1, shot: true });
   match.step(.02);
   assert.equal(match.state.ball.owner, keeper);
   assert.equal(match.state.ball.held, true);
-  for (let frame = 0; frame < 101; frame++) match.step(.04);
-  assert.equal(match.state.restart.label, 'Indirect free kick');
+  for (let frame = 0; frame < 201; frame++) match.step(.04);
+  assert.equal(match.state.restart.label, 'Corner kick');
   assert.equal(match.state.restart.taker.side, 1);
 
   const outside = openPlay();
@@ -241,4 +241,20 @@ test('off-ball teammates split into separate lanes around the controlled player'
   assert.equal(match.state.selected, carrier);
   assert.ok(lower.y < 255 && upper.y > 305);
   assert.ok(Math.hypot(lower.x - upper.x, lower.y - upper.y) > 50);
+});
+
+test('3D kick contact holds the ball still until the timed release', () => {
+  const cues = [];
+  const match = createFriendlyMatch({ contactDelay: .1, onCue: cue => cues.push(cue) });
+  match.action('pass');
+  const ball = match.state.ball;
+  const launch = { x: ball.x, y: ball.y };
+  assert.ok(!cues.includes('kick'));
+  match.step(.04);
+  assert.deepEqual({ x: ball.x, y: ball.y }, launch);
+  assert.ok(!cues.includes('kick'));
+  match.step(.04);
+  match.step(.04);
+  assert.notDeepEqual({ x: ball.x, y: ball.y }, launch);
+  assert.equal(cues.filter(cue => cue === 'kick').length, 1);
 });

@@ -398,7 +398,8 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
       const fromLeft = Math.max(-size, contactLeft - size * .85);
       const x = fromLeft + (contactLeft - fromLeft) * run;
       const y = lowerEdge + (contactTop - lowerEdge) * run;
-      if (elapsed >= 0 && t < .97) shooterPose = { x: x + size * .57, y: y + size * .94, progress: run, contact: t >= CONTACT * .87 };
+      if (elapsed >= 0 && t < .97) shooterPose = { x: x + size * .57, y: y + size * .94, progress: run, phase: t, contact: t >= CONTACT * .87, kick: Math.max(0, Math.min(1, (t - CONTACT + .075) / .15)),
+        strikeX: start.x, strikeY: start.y };
       if (!use3D) {
       ctx.save();
       ctx.globalAlpha = elapsed < 0 ? 0 : Math.min(1, (1 - t) / .15);
@@ -568,7 +569,7 @@ export async function mountFootballScene(canvas, onFinish = () => {}, onInput = 
           reach: keeperReach && { x: x(keeperReach.x), y: y(keeperReach.y) } },
         ballPose: { x: x(ballAt.x), y: y(ballAt.y), held: holdingBall, size: ballSize * CAMERA.sy / HEIGHT,
           near: Math.max(0, Math.min(1, (ballSize - 18) / 32)), spin },
-        shooterPose: shooterPose && { ...shooterPose, x: x(shooterPose.x), y: y(shooterPose.y) },
+        shooterPose: shooterPose && { ...shooterPose, x: x(shooterPose.x), y: y(shooterPose.y), strikeX: x(shooterPose.strikeX), strikeY: y(shooterPose.strikeY) },
       });
     } else drawBall(Math.floor(spin), ballAt, ballSize);
 

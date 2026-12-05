@@ -20,3 +20,11 @@ The browser foundation uses procedural stadium geometry and articulated developm
 Run `npm ci` in the `frontend` directory and use the existing frontend build with `SPOTKICK_API_ORIGIN` set. On Vercel, open `/play`. For a basic local static server, serve `frontend/dist` and open `/football-3d.html`. On desktop, use WASD or the arrows to move, Shift to sprint, J to pass, K to shoot or slide, and L for a through ball. On touch, the stick and action buttons track separate pointers.
 
 Verified in WebGL with an emulated landscape Chrome viewport. The joystick stayed active during a kickoff pass, and pause and resume restored control. Phone GPU performance, Safari, full-time flow in the 3D client, and online matches still need verification. The initial Babylon.js bundle is roughly 9 MB uncompressed. Bundle reduction and measured phone performance are part of the animation and match-feel milestone.
+
+## Player asset
+
+`frontend/public/assets/spotkick-athlete.glb` adapts the CC0 MakeHuman/MPFB male model and authored locomotion clips published with [vsim](https://github.com/kunalkushwaha/vsim/blob/main/docs/guides/blender-characters.md). SpotKick adds jersey, shorts, sock and boot materials to the skinned mesh and supplies kit colors at runtime. The model represents a generic footballer in each kit.
+
+The stadium's occupied seating bays use `assets/stadium-supporters.jpg`, an original generated crowd texture arranged in four strips. Jerseys and socks use `assets/football-kit-weave.jpg`, an original generated monochrome sports-fabric texture tinted for each team. The penalty renderer drives the skinned arm and foot joints from the presentation timeline, with shot resolution still owned by the existing match rules.
+
+The match athlete GLB is converted from [GameMog's athlete and football motion packs](https://gamemog.com/library), using its MakeHuman CC0 cloth and body assets. Only the listed locomotion and football clips are included. The motion data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.

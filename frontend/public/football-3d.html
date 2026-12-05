@@ -6,36 +6,44 @@
 <style>
   *{box-sizing:border-box} body{margin:0;background:#091a25;color:#fff;font:600 16px system-ui,sans-serif}
   [hidden]{display:none!important} canvas{display:block;width:100%;height:100dvh;touch-action:none;outline:none}
-  header,.controls{position:absolute;left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
-  header{top:max(10px,env(safe-area-inset-top))} .controls{bottom:max(12px,env(safe-area-inset-bottom));align-items:end}
-  header>* , .controls button, #stick{pointer-events:auto}
+  header{position:absolute;left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top));display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
+  header>*{pointer-events:auto}
   button,a{background:#0c2030e8;color:#fff;border:1px solid #b5dae65c;border-radius:10px;padding:9px 12px;font:inherit;text-decoration:none;touch-action:none}
-  button:active{background:#2e5157} button:disabled{opacity:.45}
+  button:active{background:#2e5157}button:disabled{opacity:.37}
   #score{display:flex;gap:12px;align-items:center;padding:7px 13px;border-radius:8px;background:#0b1c2be8;text-align:center}
   #score strong{color:#dbfc7e} #clock{font-size:.8rem} #call{position:absolute;top:64px;left:0;right:0;text-align:center;pointer-events:none;text-shadow:0 2px 5px #000}
-  #stick{width:84px;height:84px;background:#101e2aa8;border:1px solid #cbf5ff68;border-radius:50%;touch-action:none;display:grid;place-items:center}
-  #knob{width:35px;height:35px;border-radius:50%;background:#e6f5e9c9;pointer-events:none}
-  .actions{display:grid;grid-template-columns:repeat(2,66px);gap:6px} .actions button{height:56px;border-radius:50%;padding:2px;font-size:.7rem}
-  .actions button{display:grid;place-content:center;justify-items:center;gap:1px;color:#e9f6fb}
-  .actions button::after{content:attr(data-caption);font-size:.52rem;line-height:1;text-transform:uppercase;letter-spacing:.025em}
+  .controls{position:absolute;inset:0;pointer-events:none}
+  #movement-zone{position:absolute;left:max(8px,env(safe-area-inset-left));bottom:0;width:calc(48% - max(8px,env(safe-area-inset-left)));height:clamp(118px,49dvh,245px);pointer-events:none}
+  #stick{position:absolute;left:max(9.3vw,28px);bottom:max(6dvh,calc(env(safe-area-inset-bottom) + 16px));width:clamp(66px,20dvh,100px);aspect-ratio:1;background:#0b23334c;border:1px solid #fff6;border-radius:50%;display:grid;place-items:center;overflow:visible;touch-action:none;pointer-events:auto}
+  #stick[data-dragging]{background:#0b23338c}
+  #knob{width:48%;aspect-ratio:1;border-radius:50%;border:2px solid #fff9;background:#f0fff0bd;box-shadow:inset 0 1px 8px #fff9,0 3px 12px #0005}
+  .actions{--button:clamp(49px,16.3dvh,72px);position:absolute;right:max(5.5vw,calc(env(safe-area-inset-right) + 18px));bottom:max(5dvh,calc(env(safe-area-inset-bottom) + 10px));width:calc(var(--button) * 3.33);height:calc(var(--button) * 2.45);pointer-events:none}
+  .actions button{width:var(--button);height:var(--button);position:absolute;display:grid;place-content:center;justify-items:center;gap:1px;padding:2px;border-radius:50%;color:#f8fffa;background:#102637a3;touch-action:none;pointer-events:auto;box-shadow:inset 0 0 0 2px #090f1b59}
+  .actions button::after{content:attr(data-caption);font-size:clamp(.48rem,1.9dvh,.64rem);font-weight:850;line-height:1;text-transform:uppercase;letter-spacing:.025em}
+  .actions #pass.kickoff-action{right:calc(var(--button) * .2);bottom:0;left:auto}
   .actions #pass.kickoff-action::after{content:none}
-  .actions svg{width:31px;height:31px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
+  .actions svg{width:calc(var(--button) * .65);height:calc(var(--button) * .65);fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
   .controller-symbols{position:absolute;width:0;height:0;overflow:hidden}
-  .actions{margin-left:auto}.actions #pass.kickoff-action{grid-area:1/2}
-  .actions .through-slot{grid-area:1/1}.actions .shoot-slot{grid-area:1/2}
-  .actions #pass,.actions #throw,.actions #restart{grid-area:2/1}.actions #sprint{grid-area:2/2}
-  .actions .shoot-slot{border-color:#eea082b0}.actions #sprint{border-color:#6bbbeab0}
-  .actions #pass,.actions #throw,.actions #restart{border-color:#c4e373b0}
+  #through{left:calc(var(--button) * 1.10);top:calc(var(--button) * .38);border-color:#f7d08dbe}
+  #shoot{right:0;top:0;border-color:#eea082d2}
+  #pass{left:0;bottom:calc(var(--button) * .16);border-color:#c4e373c2}
+  #sprint{right:calc(var(--button) * .16);bottom:0;width:calc(var(--button) * 1.14);height:calc(var(--button) * 1.14);border-color:#6bbbead2}
+  .actions button[data-held]{background:#285169dd;box-shadow:inset 0 0 0 2px currentColor,0 0 13px #d4f5fa55}
+  .actions button[data-held] svg{animation:control-held .34s ease-in-out infinite alternate}
+  @keyframes control-held{from{transform:scale(.98)}to{transform:translateY(-2px) scale(1.17)}}
+  @media(prefers-reduced-motion:reduce){.actions button[data-held] svg{animation:none}}
   dialog{color:#fff;background:#112634;border:1px solid #a3d7e467;border-radius:16px;padding:24px;text-align:center;width:min(90vw,420px)} dialog::backdrop{background:#07151bb0}
   dialog button{background:#dbfc7e;color:#102219} #status{position:absolute;inset:40% 8% auto;text-align:center}
   .landscape-gate{position:fixed;inset:0;z-index:4;display:grid;align-content:center;justify-items:center;gap:14px;background:#07121f;text-align:center}
-  @media (pointer:fine){#stick{visibility:hidden}}
-  @media (max-width:500px){#score{gap:6px;padding:5px 8px;font-size:.73rem}header>a,header>button{font-size:.75rem;padding:7px} #stick{width:72px;height:72px}}
+  @media (hover:hover) and (pointer:fine){#movement-zone{display:none}}
+  @media (max-width:500px){#score{gap:6px;padding:5px 8px;font-size:.73rem}header>a,header>button{font-size:.75rem;padding:7px}}
 
   #match-cinematic{position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:10px;
     background:linear-gradient(90deg,#08162ded,#0b172947 50%,#08162de8);pointer-events:none;text-align:center}
-  #match-cinematic[data-phase="fixture"]{background:linear-gradient(0deg,#07152bf5,#0c1b2a28 50%,#09192dc8),url('/assets/friendly-fixture.jpg') center 30%/cover;align-content:end;padding-bottom:14vh}
+  #match-cinematic[data-phase="fixture"]{background:linear-gradient(0deg,#07152be0,#0c1b2a16 45%,#09192d86);align-content:end;padding-bottom:14vh}
   #match-cinematic[data-phase="replay"]{align-content:start;justify-items:start;text-align:left;padding:68px 12px 0;background:linear-gradient(90deg,#08162db5,transparent 62%)}
+  #match-cinematic[data-phase="goal"]{align-content:end;padding-bottom:13vh;background:linear-gradient(0deg,#06101ce0,transparent 58%)}
+  #match-cinematic[data-phase="goal"] strong{color:#dbfc7e}
   #match-cinematic[data-phase="replay"] strong{font-size:clamp(1rem,2.8vw,2rem)}
   #match-cinematic strong{font-size:clamp(1.3rem,5vw,3.7rem);letter-spacing:-.04em;text-shadow:0 3px 18px #000}
   #match-cinematic p{margin:0;color:#defe8a;font-weight:800}
@@ -52,7 +60,7 @@
   dialog[data-mode="full"] #break-title{font-size:clamp(2.7rem,10vw,6rem);text-transform:uppercase;letter-spacing:-.065em;margin:.05em 0;color:#dbfc7e}
 </style>
 <canvas id="pitch" tabindex="0" aria-label="Football pitch"></canvas>
-<header><a href="/">Back</a><div id="score"><span>Comets</span><strong id="result">0 - 0</strong><span>Falcons</span><time id="clock">0'</time></div><button id="pause" type="button">Pause</button></header>
+<header><a href="/">Back</a><div id="score"><span>NGA</span><strong id="result">0 - 0</strong><span>GHA</span><time id="clock">0'</time></div><button id="pause" type="button">Pause</button></header>
 <p id="call" role="status"></p>
 <svg class="controller-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
   <symbol id="icon-pass" viewBox="0 0 32 32">
@@ -65,34 +73,16 @@
     <path d="M17 7h11v17h-8m-3-17v8m6-8v8m-6-3h11M4 23l10-5m-10 0 6-3"/>
     <circle cx="17" cy="18" r="3"/>
   </symbol>
-  <symbol id="icon-press" viewBox="0 0 32 32">
-    <circle cx="23" cy="21" r="4"/><path d="m16 8 7 6-9-1m9 1-3-8M5 21h11m-4-4 4 4-4 4"/>
-  </symbol>
-  <symbol id="icon-slide" viewBox="0 0 32 32">
-    <circle cx="8" cy="13" r="3"/><path d="m11 17 8 4 7 1m-7-1-5 5h-5m5-8 4-4h4M4 27h17"/>
-    <circle cx="28" cy="21" r="2"/>
-  </symbol>
   <symbol id="icon-sprint" viewBox="0 0 32 32">
     <circle cx="23" cy="7" r="3"/><path d="m21 12-5 7 6 2-4 7m-2-9-5 5H5m14-10-5-3-4 4m10-1 4 3 4-4M3 10h7M2 16h5"/>
   </symbol>
-  <symbol id="icon-throw" viewBox="0 0 32 32">
-    <circle cx="16" cy="18" r="3"/><circle cx="23" cy="6" r="3"/><path d="m6 16 4 7h10l7-11M11 28l2-5m7 5-2-5"/>
-  </symbol>
-  <symbol id="icon-clear" viewBox="0 0 32 32">
-    <circle cx="7" cy="24" r="3"/><path d="M12 22 27 8m-8 0h8v8M13 16l5-5"/>
-  </symbol>
 </svg>
 <div class="controls">
-  <div id="stick" aria-hidden="true"><div id="knob"></div></div>
+  <div id="movement-zone" aria-hidden="true"><div id="stick"><div id="knob"></div></div></div>
   <div class="actions">
-    <button type="button" id="through" data-caption="Through" aria-label="Through ball" class="through-slot" hidden><svg aria-hidden="true"><use href="#icon-through"/></svg></button>
-    <button type="button" id="press" data-caption="Press" aria-label="Press" class="through-slot" hidden><svg aria-hidden="true"><use href="#icon-press"/></svg></button>
-    <button type="button" id="shoot" data-caption="Shoot" aria-label="Shoot" class="shoot-slot" hidden><svg aria-hidden="true"><use href="#icon-shoot"/></svg></button>
-    <button type="button" id="slide" data-caption="Slide" aria-label="Slide tackle" class="shoot-slot" hidden><svg aria-hidden="true"><use href="#icon-slide"/></svg></button>
-    <button type="button" id="clear" data-caption="Clear" aria-label="Clear ball" class="shoot-slot" hidden><svg aria-hidden="true"><use href="#icon-clear"/></svg></button>
-    <button type="button" id="pass" data-caption="Pass" aria-label="Pass"><svg aria-hidden="true"><use href="#icon-pass"/></svg></button>
-    <button type="button" id="throw" data-caption="Throw" aria-label="Throw to teammate" hidden><svg aria-hidden="true"><use href="#icon-throw"/></svg></button>
-    <button type="button" id="restart" data-caption="Restart" aria-label="Pass to restart" hidden><svg aria-hidden="true"><use href="#icon-pass"/></svg></button>
+    <button type="button" id="through" data-caption="Through" aria-label="Through ball" hidden><svg aria-hidden="true"><use href="#icon-through"/></svg></button>
+    <button type="button" id="shoot" data-caption="Shoot" aria-label="Shoot" hidden><svg aria-hidden="true"><use href="#icon-shoot"/></svg></button>
+    <button type="button" id="pass" data-caption="Pass" aria-label="Pass" hidden><svg aria-hidden="true"><use href="#icon-pass"/></svg></button>
     <button type="button" id="sprint" data-caption="Sprint" aria-label="Sprint" hidden><svg aria-hidden="true"><use href="#icon-sprint"/></svg></button>
   </div>
 </div>

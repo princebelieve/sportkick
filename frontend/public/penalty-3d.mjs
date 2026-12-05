@@ -1,3 +1,4 @@
+import { loadAthletes } from './athlete-model.mjs';
 import { loadBabylon, playerRig, stadiumKit } from './stadium-3d.mjs';
 
 export async function createPenaltyView(surface, backdrop = false) {
@@ -22,7 +23,30 @@ export async function createPenaltyView(surface, backdrop = false) {
   const ball = B.MeshBuilder.CreateSphere('football', { diameter: 1, segments: 16 }, scene);
   ball.material = white;
   const keeper = playerRig(B, scene, kit, '#349e99', true);
-  const shooter = playerRig(B, scene, kit, '#e1b524');
+  const shooter = playerRig(B, scene, kit, '#159158');
+  loadAthletes(B, scene).then(attach => {
+    attach(keeper, backdrop ? '#e9b82e' : '#7652da');
+    attach(shooter, '#159158');
+  }).catch(error => console.warn('Player model unavailable', error));
+  const lightShadow = new B.StandardMaterial('soft athlete shadow', scene);
+  lightShadow.disableLighting = true;
+  lightShadow.diffuseColor.set(0, 0, 0);
+  const shadowTexture = new B.DynamicTexture('soft contact shadow', 64, scene, false);
+  const shadowContext = shadowTexture.getContext();
+  const softEdge = shadowContext.createRadialGradient(32, 32, 0, 32, 32, 32);
+  softEdge.addColorStop(0, 'rgba(0,0,0,.48)');
+  softEdge.addColorStop(1, 'rgba(0,0,0,0)');
+  shadowContext.fillStyle = softEdge;
+  shadowContext.fillRect(0, 0, 64, 64);
+  shadowTexture.hasAlpha = true;
+  shadowTexture.update();
+  lightShadow.opacityTexture = shadowTexture;
+  lightShadow.backFaceCulling = false;
+  const shadows = [keeper, shooter].map(rig => {
+    const shadow = B.MeshBuilder.CreateGround('athlete contact shadow', { width: 2.2, height: 1.25 }, scene);
+    shadow.material = lightShadow;
+    return { shadow, rig };
+  });
   const stadium = new B.TransformNode('pitch height', scene);
   const before = new Set(scene.meshes);
   kit.bowl({ width: 34, depth: 49, centerZ: -4 });
@@ -91,7 +115,7 @@ export async function createPenaltyView(surface, backdrop = false) {
     net.color.set(.57, .69, .75);
   }
 
-  function draw({ bounds, keeperPose, ballPose, shooterPose }) {
+  function draw({ bounds, keeperPose, ballPose, shooterPose, fixture = false }) {
     if (!surface.clientWidth || !surface.clientHeight) return;
     layout(bounds);
     const k = pointAt(keeperPose.x, keeperPose.y, goalZ - .3);
@@ -120,6 +144,19 @@ export async function createPenaltyView(surface, backdrop = false) {
       keeper.root.position.x += offset.x * correction;
       keeper.root.position.y += offset.y * correction;
     }
+    let hands;
+    const ballPoint = pointAt(ballPose.x, ballPose.y, goalZ - 15 * ballPose.near);
+    if (keeper.reach && (keeperPose.dive > .04 || ballPose.held)) {
+      const target = ballPose.held || !keeperPose.reach ? ballPoint
+        : pointAt(keeperPose.reach.x, keeperPose.reach.y, goalZ - .9);
+      target.z = goalZ - .9;
+      hands = keeper.reach(target);
+    } else if (keeper.reach && !fixture) {
+      keeper.root.position.y -= .12;
+      const ready = keeper.root.position;
+      keeper.reach(new B.Vector3(ready.x, ready.y + goalHeight * .41, ready.z - goalHeight * .09), goalHeight * .105);
+      keeper.plantFeet?.(ground, goalHeight * .075);
+    } else keeper.animate?.('idle');
     keeper.legs.forEach(({ hip, knee }, i) => {
       hip.rotation.z = (i ? 1 : -1) * .22;
       hip.rotation.x = -.20;
@@ -129,9 +166,26 @@ export async function createPenaltyView(surface, backdrop = false) {
     shooter.root.setEnabled(Boolean(shooterPose));
     if (shooterPose) {
       const p = pointAt(shooterPose.x, shooterPose.y, 4);
-      shooter.root.position.set(p.x, p.y + .12, 4);
-      shooter.root.scaling.setAll(2.1);
-      shooter.root.rotation.y = .38;
+      const strike = pointAt(shooterPose.strikeX, shooterPose.strikeY, 3);
+      const approach = Math.max(0, 1 - shooterPose.progress);
+      shooter.root.position.set(p.x, ground, 1.85 - approach * 4.4);
+      shooter.root.scaling.setAll(1.55);
+      shooter.root.rotation.y = 2.35;
+      const captureContact = 111 / 176;
+      const capture = shooterPose.phase <= .46 ? shooterPose.phase / .46 * captureContact
+        : captureContact + (shooterPose.phase - .46) / .54 * (1 - captureContact);
+      const captured = !fixture && shooter.sample?.('kick', capture);
+      if (captured) {
+        const alignment = Math.min(1, Math.max(0, (shooterPose.progress - .68) / .32));
+        shooter.root.position.x += (strike.x - .42 - shooter.root.position.x) * alignment;
+        shooter.root.position.z += (strike.z - .54 - shooter.root.position.z) * alignment;
+      } else if (shooterPose.kick > 0 && shooter.kickTo) {
+        const contact = Math.sin(Math.PI * shooterPose.kick);
+        const plantX = strike.x - .42;
+        shooter.root.position.x += (plantX - shooter.root.position.x) * Math.min(1, shooterPose.kick * 3);
+        shooter.root.position.z = strike.z - .76;
+        shooter.kickTo(new B.Vector3(strike.x, ground + .18 + contact * .11, strike.z + .06), .42 + contact * .58);
+      } else shooter.animate?.('run', 1.1);
       shooter.legs.forEach(({ hip, knee }, i) => {
         const phase = shooterPose.progress * 18 + i * Math.PI;
         hip.rotation.x = shooterPose.contact ? (i ? -.85 : .19) : Math.sin(phase) * .55;
@@ -140,13 +194,27 @@ export async function createPenaltyView(surface, backdrop = false) {
       });
     }
 
-    const p = pointAt(ballPose.x, ballPose.y, goalZ - 15 * ballPose.near);
-    ball.position.copyFrom(ballPose.held ? gloveTip() : p);
+    ball.position.copyFrom(ballPose.held ? (hands ?? gloveTip()) : ballPoint);
     ball.scaling.setAll(ballPose.size * 10.8);
     ball.rotation.x = ballPose.spin * .3;
     ball.rotation.y = ballPose.spin * .18;
     ball.setEnabled(!backdrop);
-    keeper.root.setEnabled(!backdrop);
+    keeper.root.setEnabled(!backdrop || fixture);
+    if (fixture) {
+      shooter.root.setEnabled(true);
+      shooter.root.position.copyFrom(pointAt(.15, .78, 5));
+      keeper.root.position.copyFrom(pointAt(.85, .78, 5));
+      shooter.root.scaling.setAll(2.4);
+      keeper.root.scaling.setAll(2.4);
+      keeper.root.rotationQuaternion = B.Quaternion.RotationAxis(B.Axis.Y, -.28);
+      shooter.root.rotation.y = .24;
+      shooter.animate?.('idle');
+    }
+    for (const { shadow, rig } of shadows) {
+      shadow.setEnabled(rig.root.isEnabled());
+      shadow.position.set(rig.root.position.x, ground + .024, rig.root.position.z - .15);
+      shadow.scaling.x = rig === keeper ? 1 + keeperPose.dive * .62 : 1;
+    }
     scene.render();
   }
   return { draw, dispose() { engine.dispose(); } };
